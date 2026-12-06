@@ -21,8 +21,8 @@ import trimesh
 VARIANT = "cuda_ad_rgb"
 SAMPLER_TYPE = "ldsampler"
 HERE = Path(__file__).resolve().parent
-DEFAULT_SCENE_CONFIG = HERE / "ColorWheelSaturated" / "colorwheel_scene.json"
-DEFAULT_OUTPUT = HERE.parents[1] / "outputs" / "mesh"
+DEFAULT_SCENE_CONFIG = HERE.parent / "examples" / "ColorWheelSaturated" / "colorwheel_scene.json"
+DEFAULT_OUTPUT = HERE.parent / "outputs" / "mesh"
 
 mi.set_variant(VARIANT)
 

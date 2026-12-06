@@ -119,5 +119,4 @@ Graphdeco 通常直接用 8-bit 训练图像数值进行优化，因此示例配
 ### 当前限制
 
 - 需要 NVIDIA CUDA GPU，不提供对 16 万 Gaussian 可实用的 CPU fallback；
-- 当前没有原训练相机文件，只能使用配置中的 look-at/orbit/sphere 相机，不能保证复现训练视角；
-- `build_visual_hull_occupancy.py` 支持 `normalized_gaussians` 和 `--required-view-fraction`，可用多视角 alpha mask 构建 Visual Hull；不包含 depth/TSDF 收紧。
+- 当前没有原训练相机文件，只能使用配置中的 look-at/orbit/sphere 相机，不能保证复现训练视角。

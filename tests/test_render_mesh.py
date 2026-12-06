@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 import trimesh
 
-from Render.test import render_mesh as renderer
+from Render import render_mesh as renderer
 
 
 class UnlitMeshTest(unittest.TestCase):

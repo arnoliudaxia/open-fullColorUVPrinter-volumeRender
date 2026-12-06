@@ -10,7 +10,7 @@ Graphdeco 格式的 3DGS PLY 使用 `utility/render_gaussian_splat.py` 和 CUDA 
 
 ## 表面网格渲染（OBJ/GLB）
 
-`Render/test/render_mesh.py` 默认使用 `cuda_ad_rgb + unlit` 渲染表面网格：相机射线命中第一个可见表面后直接读取 base color，不计算光照、阴影、高光或间接反射，也不受 roughness、metallic、transmission 影响。几何遮挡与抗锯齿保留，背景固定为黑色。使用 `--integrator path` 可恢复原来的物理光照渲染。
+`Render/render_mesh.py` 默认使用 `cuda_ad_rgb + unlit` 渲染表面网格：相机射线命中第一个可见表面后直接读取 base color，不计算光照、阴影、高光或间接反射，也不受 roughness、metallic、transmission 影响。几何遮挡与抗锯齿保留，背景固定为黑色。使用 `--integrator path` 可恢复原来的物理光照渲染。
 
 场景 JSON 使用 `normalized_mesh` 坐标空间，提供网格归一化参数、相机、恒定环境光和材质参数；为兼容现有配置，unlit 模式仍读取并校验环境光和材质字段，但不使用它们计算光照。每个视角还会通过独立的 primary-ray hit integrator 输出抗锯齿轮廓 mask；mask 只取决于网格覆盖范围，不受材质颜色和灯光影响，也不要求网格水密。
 
@@ -57,8 +57,8 @@ GLB 模式使用：
 ### 单视角示例
 
 ```bash
-uv run Render/test/render_mesh.py \
-  --scene-config Render/test/ColorWheelSaturated/colorwheel_scene.json \
+uv run Render/render_mesh.py \
+  --scene-config examples/ColorWheelSaturated/colorwheel_scene.json \
   --output-dir outputs/colorwheel \
   --width 512 --height 512 --spp 64 --seed 61000
 ```
@@ -75,8 +75,8 @@ uv run Render/test/render_mesh.py \
 围绕相机目标沿水平轨道均匀渲染：
 
 ```bash
-uv run Render/test/render_mesh.py \
-  --scene-config Render/test/fall-guys-trice-skin/trice_scene.json \
+uv run Render/render_mesh.py \
+  --scene-config examples/fall-guys-trice-skin/trice_scene.json \
   --output-dir outputs/orbit8 \
   --width 128 --height 128 --spp 256 --orbit-views 8
 ```
@@ -84,8 +84,8 @@ uv run Render/test/render_mesh.py \
 使用 Fibonacci sphere 生成近似均匀的球面视角：
 
 ```bash
-uv run Render/test/render_mesh.py \
-  --scene-config Render/test/fall-guys-trice-skin/trice_scene.json \
+uv run Render/render_mesh.py \
+  --scene-config examples/fall-guys-trice-skin/trice_scene.json \
   --output-dir outputs/sphere16 \
   --width 128 --height 128 --spp 256 --sphere-views 16
 ```
@@ -118,12 +118,12 @@ uv run Render/test/render_mesh.py \
 - 材料的光谱消光系数和反照率来自 `config/Material/`；
 - 使用 `utility/color.py` 按 D65/CIE 将 31 波段辐射度转换为 sRGB。
 
-默认输入位于 `Render/test/example/`；也可显式指定：
+默认输入位于 `examples/Part0OnWhiteNoBlack/`；也可显式指定：
 
 ```bash
 uv run Render/render_voxel.py \
-  --voxel-npz Render/test/example/part0OnWhiteNoBlack.npz \
-  --scene-config Render/test/example/part0_layout.json \
+  --voxel-npz examples/Part0OnWhiteNoBlack/part0OnWhiteNoBlack.npz \
+  --scene-config examples/Part0OnWhiteNoBlack/part0_layout.json \
   --output-dir outputs/voxel \
   --seed 61000 \
   --spp 64 \
@@ -182,17 +182,15 @@ uv run Render/render_voxel.py --gpus 0 1 \
 
 单视角时这些文件直接写入 `--output-dir`；batch 多视角时，每个视角写入独立子目录，并在 `--output-dir/run_metadata.json` 保存整批视角的汇总信息。
 
-当前正式方案采用固定单波长的 `cuda_ad_mono + prbvolpath`。关于 `prbvolpath`、`volpathmis` 与 `specfilm` 的差异和选择依据，参见 [`.prbvolpathAndVolpathmis.md`](../Render/test/.prbvolpathAndVolpathmis.md)。
-
 ## 从封闭网格生成 occupancy
 
-`Render/test/build_mesh_occupancy.py` 从场景 JSON 指定的封闭 OBJ 或 GLB 网格生成打印分辨率的初始占用体。内部区域通过沿体素 Z 轴的 even-odd 三角网格射线判定得到，而不是使用凸包近似。
+`Optimizer/build_mesh_occupancy.py` 从场景 JSON 指定的封闭 OBJ 或 GLB 网格生成打印分辨率的初始占用体。内部区域通过沿体素 Z 轴的 even-odd 三角网格射线判定得到，而不是使用凸包近似。
 
 示例：
 
 ```bash
-uv run Render/test/build_mesh_occupancy.py \
-  --scene-config Render/test/fall-guys-trice-skin/trice_scene.json \
+uv run Optimizer/build_mesh_occupancy.py \
+  --scene-config examples/fall-guys-trice-skin/trice_scene.json \
   --output outputs/initial_occupancy.npz \
   --bbox-longest-edge-cm 5.0 \
   --xy-dpi 300 \
@@ -217,24 +215,3 @@ uv run Render/test/build_mesh_occupancy.py \
 - `initialization_json`：生成方式和参数记录。
 
 occupancy 表示几何占用情况，不是 `render_voxel.py` 所需的材料索引 NPZ。由占用体求解材料分配的优化程序不在本仓库中。
-
-## 从多视角 mask 生成 Visual Hull occupancy
-
-对于非水密或拓扑有缺陷的网格，可使用 `Render/test/build_visual_hull_occupancy.py`。它不执行网格内外判断，而是把打印分辨率的体素中心投影到各个视角；默认只保留投影在所有轮廓内的体素。以下命令使用上面球面多视角示例的输出。
-
-```bash
-uv run Render/test/build_visual_hull_occupancy.py \
-  --scene-config Render/test/fall-guys-trice-skin/trice_scene.json \
-  --view-dir outputs/sphere16 \
-  --bbox-longest-edge-cm 5.0 \
-  --xy-dpi 300 \
-  --layer-thickness-um 14 \
-  --active-shell-depth-mm 0.8 \
-  --mask-threshold 0.01 \
-  --mask-dilation-pixels 1 \
-  --output outputs/initial_visual_hull_occupancy_5cm.npz
-```
-
-`--view-dir`（兼容旧名 `--mesh-view-dir`）下必须存在 `view_*/scene_config.json` 和 `view_*/mask.npz`。输入 scene 可以是 `normalized_mesh` 或 `normalized_gaussians`。`--mask-threshold` 把抗锯齿 coverage 转为前景，`--mask-dilation-pixels` 在 carving 前保守地扩张轮廓，避免因像素离散化削掉模型边缘。对于有坏视角或 alpha 缺口的 GS，可用 `--required-view-fraction 0.95` 要求 95% 视角投票通过，而不是严格相交全部视角。输出 NPZ 与 `build_mesh_occupancy.py` 保持相同字段约定。
-
-Visual Hull 不依赖水密性，但只能恢复多个轮廓的交集，无法重建任何视角都没有体现的凹陷。增加视角数量通常可以收紧外壳；本工具不使用深度或 TSDF 进一步收紧外壳。

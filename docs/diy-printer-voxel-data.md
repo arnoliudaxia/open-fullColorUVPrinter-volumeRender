@@ -71,16 +71,17 @@ uv run Render/render_voxel.py \
 case_dir='Data/DIY-CMY渐变三棱锥'
 
 uv run Render/render_voxel.py \
-  --voxel-npz "$case_dir/voxel/voxels.npz" \
-  --material-map "$case_dir/voxel/material_index.json" \
-  --scene-config "$case_dir/scenes/faces/base.json" \
-  --scene-config "$case_dir/scenes/faces/side_neg_y.json" \
-  --scene-config "$case_dir/scenes/faces/side_neg_x.json" \
-  --scene-config "$case_dir/scenes/faces/side_pos_x.json" \
+  --voxel-npz outputs/cmy_bmp/voxels.npz \
+  --material-map outputs/cmy_bmp/material_index.json \
+  --scene-config config/Scene/cmy_bmp_faces/base.json \
+  --scene-config config/Scene/cmy_bmp_faces/side_neg_y.json \
+  --scene-config config/Scene/cmy_bmp_faces/side_neg_x.json \
+  --scene-config config/Scene/cmy_bmp_faces/side_pos_x.json \
   --x-dpi 1200 --y-dpi 600 --layer-thickness-um 22 \
   --material-reference-layer-um 14 \
-  --width 512 --height 512 --spp 64 --hide-emitters \
-  --output-dir "$case_dir/renders/faces"
+  --width 768 --height 768 --spp 256 --hide-emitters \
+  --output-dir outputs/cmy_bmp/faces
+
 ```
 
 四个视角的图像分别位于 `renders/faces/<视角名>/rgb.png`。默认使用所有 CUDA 可见 GPU；如只想用一张卡，可给渲染命令加 `--gpus 0`。

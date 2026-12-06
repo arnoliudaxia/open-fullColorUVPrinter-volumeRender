@@ -47,8 +47,7 @@ with warnings.catch_warnings():
     )
 
 
-HERE = Path(__file__).resolve().parent
-SOURCE_DIR = HERE / "test" / "example"
+SOURCE_DIR = ROOT / "examples" / "Part0OnWhiteNoBlack"
 DEFAULT_OUTPUT = ROOT / "outputs" / "voxel"
 
 # Mitsuba D65 averaged over each normalized 10 nm interval

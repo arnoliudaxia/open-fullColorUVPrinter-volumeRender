@@ -4,18 +4,18 @@
 
 ## 当前示例文件
 
-`Render/test/voxel_material_indices.npz` 的实际内容为：
+`examples/Part0OnWhiteNoBlack/part0OnWhiteNoBlack.npz` 的实际内容为：
 
 | 字段 | dtype | shape | 当前值/含义 |
 | --- | --- | --- | --- |
-| `material_indices_packed` | `uint8` | `(410, 591, 296)` | 沿 X 轴打包的 4 bit 材料索引 |
-| `shape_zyx` | `uint32` | `(3,)` | `[410, 591, 591]` |
+| `material_indices_packed` | `uint8` | `(357, 826, 413)` | 沿 X 轴打包的 4 bit 材料索引 |
+| `shape_zyx` | `uint32` | `(3,)` | `[357, 826, 826]` |
 | `bits_per_index` | `uint8` | 标量 `()` | `4` |
 
 未打包体素的逻辑形状是：
 
 ```text
-(Z, Y, X) = (410, 591, 591)
+(Z, Y, X) = (357, 826, 826)
 ```
 
 - 一张 PNG 对应一个 XY 切片。
@@ -142,10 +142,10 @@ packed_shape = (nz, ny, (nx + 1) // 2)
 当前示例中：
 
 ```text
-ceil(591 / 2) = 296
+ceil(826 / 2) = 413
 ```
 
-所以打包形状是 `(410, 591, 296)`。
+所以打包形状是 `(357, 826, 413)`。
 
 ## 奇数 X 长度的 padding
 
@@ -165,7 +165,7 @@ from pathlib import Path
 import numpy as np
 
 
-path = Path("Render/test/voxel_material_indices.npz")
+path = Path("examples/Part0OnWhiteNoBlack/part0OnWhiteNoBlack.npz")
 
 with np.load(path, allow_pickle=False) as archive:
     packed = archive["material_indices_packed"]
@@ -185,7 +185,7 @@ indices = np.empty((nz, ny, nx), dtype=np.uint8)
 indices[:, :, 0::2] = packed[:, :, : (nx + 1) // 2] & 0x0F
 indices[:, :, 1::2] = (packed[:, :, : nx // 2] >> 4) & 0x0F
 
-print(indices.shape)  # (410, 591, 591)
+print(indices.shape)  # (357, 826, 826)
 ```
 
 ## 完整打包示例
@@ -213,7 +213,7 @@ def pack_material_indices(indices: np.ndarray) -> np.ndarray:
     return packed
 
 
-indices = np.zeros((410, 591, 591), dtype=np.uint8)
+indices = np.zeros((357, 826, 826), dtype=np.uint8)
 # 根据 PNG 颜色或其他数据源填写 indices[z, y, x]。
 
 packed = pack_material_indices(indices)

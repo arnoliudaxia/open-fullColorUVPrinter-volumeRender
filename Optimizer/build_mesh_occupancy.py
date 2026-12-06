@@ -23,8 +23,8 @@ from scipy.ndimage import distance_transform_edt
 import trimesh
 
 
-ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_SCENE = ROOT / "Render/test/fall-guys-trice-skin/trice_scene.json"
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SCENE = ROOT / "examples/fall-guys-trice-skin/trice_scene.json"
 DEFAULT_OUTPUT = ROOT / "outputs" / "initial_occupancy.npz"
 
 
