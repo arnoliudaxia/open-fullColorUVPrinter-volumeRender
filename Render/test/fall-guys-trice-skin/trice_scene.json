@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "coordinate_space": "normalized_mesh",
+  "mesh": {
+    "obj": "Untitled.obj",
+    "texture": "textures/Trice_albedo.jpeg",
+    "center": [0.0, 0.0, 0.0],
+    "rotation_degrees_xyz": [0.0, 0.0, 0.0],
+    "longest_extent": 1.0
+  },
+  "camera": {
+    "position": [0.0, 2.4, 0.15],
+    "target": [0.0, 0.0, 0.0],
+    "up": [0.0, 0.0, 1.0],
+    "fov_degrees": 32.0
+  },
+  "environment": {
+    "type": "constant",
+    "radiance_rgb": [1.0, 1.0, 1.0],
+    "scale": 1.0
+  },
+  "material": {
+    "type": "principled",
+    "roughness": 0.5,
+    "metallic": 0.0
+  }
+}

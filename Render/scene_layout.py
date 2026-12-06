@@ -1,0 +1,250 @@
+"""Shared schema and validation for spectral voxel scene layout files."""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Sequence
+
+
+SCHEMA_VERSION = 1
+COORDINATE_SPACE = "largest_extent"
+
+
+@dataclass(frozen=True)
+class SceneLayout:
+    volume_center: tuple[float, float, float]
+    volume_rotation_degrees_xyz: tuple[float, float, float]
+    camera_position: tuple[float, float, float]
+    camera_target: tuple[float, float, float]
+    camera_up: tuple[float, float, float]
+    camera_fov_degrees: float
+    environment_d65_scale: float
+    area_light_position: tuple[float, float, float] | None = None
+    area_light_target: tuple[float, float, float] | None = None
+    area_light_up: tuple[float, float, float] | None = None
+    area_light_size: tuple[float, float] | None = None
+    area_light_d65_scale: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "coordinate_space": COORDINATE_SPACE,
+            "volume": {
+                "center": list(self.volume_center),
+                "rotation_degrees_xyz": list(self.volume_rotation_degrees_xyz),
+            },
+            "camera": {
+                "position": list(self.camera_position),
+                "target": list(self.camera_target),
+                "up": list(self.camera_up),
+                "fov_degrees": self.camera_fov_degrees,
+            },
+            "environment": {
+                "type": "constant_d65",
+                "scale": self.environment_d65_scale,
+            },
+        }
+        if self.area_light_position is not None:
+            result["area_light"] = {
+                "type": "rectangle_d65",
+                "position": list(self.area_light_position),
+                "target": list(self.area_light_target or self.volume_center),
+                "up": list(self.area_light_up or self.camera_up),
+                "size": list(self.area_light_size or (2.0, 2.0)),
+                "scale": self.area_light_d65_scale,
+            }
+        return result
+
+
+DEFAULT_SCENE_LAYOUT = SceneLayout(
+    volume_center=(0.0, 0.0, 0.0),
+    volume_rotation_degrees_xyz=(0.0, -180.0, 0.0),
+    camera_position=(1.4, -1.7, 1.2),
+    camera_target=(0.0, 0.0, 0.0),
+    camera_up=(0.0, 0.0, 1.0),
+    camera_fov_degrees=35.0,
+    environment_d65_scale=1.0,
+)
+
+
+def _vector3(value: object, label: str) -> tuple[float, float, float]:
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        raise ValueError(f"{label} must be an array of three numbers")
+    if len(value) != 3:
+        raise ValueError(f"{label} must contain exactly three numbers")
+    result = tuple(float(component) for component in value)
+    if not all(math.isfinite(component) for component in result):
+        raise ValueError(f"{label} must contain only finite numbers")
+    return result  # type: ignore[return-value]
+
+
+def _finite_float(value: object, label: str) -> float:
+    result = float(value)
+    if not math.isfinite(result):
+        raise ValueError(f"{label} must be finite")
+    return result
+
+
+def _vector2(value: object, label: str) -> tuple[float, float]:
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        raise ValueError(f"{label} must be an array of two numbers")
+    if len(value) != 2:
+        raise ValueError(f"{label} must contain exactly two numbers")
+    result = tuple(float(component) for component in value)
+    if not all(math.isfinite(component) for component in result):
+        raise ValueError(f"{label} must contain only finite numbers")
+    return result  # type: ignore[return-value]
+
+
+def euler_rotation_matrix_xyz(
+    rotation_degrees_xyz: Sequence[float],
+) -> tuple[tuple[float, float, float], ...]:
+    """Return Rz @ Ry @ Rx for XYZ Euler angles in degrees."""
+    rx, ry, rz = (math.radians(float(value)) for value in rotation_degrees_xyz)
+    sx, cx = math.sin(rx), math.cos(rx)
+    sy, cy = math.sin(ry), math.cos(ry)
+    sz, cz = math.sin(rz), math.cos(rz)
+    return (
+        (cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx),
+        (sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx),
+        (-sy, cy * sx, cy * cx),
+    )
+
+
+def validate_scene_layout(layout: SceneLayout) -> None:
+    view = tuple(
+        target - position
+        for position, target in zip(layout.camera_position, layout.camera_target)
+    )
+    view_length = math.sqrt(sum(component * component for component in view))
+    if view_length <= 1e-9:
+        raise ValueError("camera.position and camera.target must differ")
+
+    up_length = math.sqrt(sum(component * component for component in layout.camera_up))
+    if up_length <= 1e-9:
+        raise ValueError("camera.up must be non-zero")
+    cross = (
+        view[1] * layout.camera_up[2] - view[2] * layout.camera_up[1],
+        view[2] * layout.camera_up[0] - view[0] * layout.camera_up[2],
+        view[0] * layout.camera_up[1] - view[1] * layout.camera_up[0],
+    )
+    cross_length = math.sqrt(sum(component * component for component in cross))
+    if cross_length <= 1e-9 * view_length * up_length:
+        raise ValueError("camera.up must not be parallel to the viewing direction")
+    if not 1.0 <= layout.camera_fov_degrees < 179.0:
+        raise ValueError("camera.fov_degrees must be in [1, 179)")
+    if layout.environment_d65_scale < 0.0:
+        raise ValueError("environment.scale must be non-negative")
+    if layout.area_light_position is not None:
+        assert layout.area_light_target is not None
+        assert layout.area_light_up is not None
+        assert layout.area_light_size is not None
+        light_view = tuple(
+            target - position
+            for position, target in zip(
+                layout.area_light_position, layout.area_light_target
+            )
+        )
+        if math.sqrt(sum(value * value for value in light_view)) <= 1e-9:
+            raise ValueError("area_light.position and area_light.target must differ")
+        if any(size <= 0.0 for size in layout.area_light_size):
+            raise ValueError("area_light.size values must be positive")
+        if layout.area_light_d65_scale < 0.0:
+            raise ValueError("area_light.scale must be non-negative")
+
+
+def scene_layout_from_dict(data: object) -> SceneLayout:
+    if not isinstance(data, dict):
+        raise ValueError("scene configuration root must be an object")
+    if data.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError(
+            f"schema_version must be {SCHEMA_VERSION}, got {data.get('schema_version')!r}"
+        )
+    if data.get("coordinate_space") != COORDINATE_SPACE:
+        raise ValueError(
+            f"coordinate_space must be {COORDINATE_SPACE!r}; coordinates are "
+            "multiples of the largest voxel-volume extent"
+        )
+    volume = data.get("volume")
+    camera = data.get("camera")
+    environment = data.get("environment")
+    area_light = data.get("area_light")
+    if not isinstance(volume, dict):
+        raise ValueError("volume must be an object")
+    if not isinstance(camera, dict):
+        raise ValueError("camera must be an object")
+    if not isinstance(environment, dict):
+        raise ValueError("environment must be an object")
+    if environment.get("type") != "constant_d65":
+        raise ValueError("environment.type must be 'constant_d65'")
+    if area_light is not None:
+        if not isinstance(area_light, dict):
+            raise ValueError("area_light must be an object")
+        if area_light.get("type") != "rectangle_d65":
+            raise ValueError("area_light.type must be 'rectangle_d65'")
+
+    layout = SceneLayout(
+        volume_center=_vector3(volume.get("center"), "volume.center"),
+        volume_rotation_degrees_xyz=_vector3(
+            volume.get("rotation_degrees_xyz", [0.0, -180.0, 0.0]),
+            "volume.rotation_degrees_xyz",
+        ),
+        camera_position=_vector3(camera.get("position"), "camera.position"),
+        camera_target=_vector3(camera.get("target"), "camera.target"),
+        camera_up=_vector3(camera.get("up"), "camera.up"),
+        camera_fov_degrees=_finite_float(
+            camera.get("fov_degrees"), "camera.fov_degrees"
+        ),
+        environment_d65_scale=_finite_float(
+            environment.get("scale"), "environment.scale"
+        ),
+        area_light_position=(
+            _vector3(area_light.get("position"), "area_light.position")
+            if area_light is not None
+            else None
+        ),
+        area_light_target=(
+            _vector3(area_light.get("target"), "area_light.target")
+            if area_light is not None
+            else None
+        ),
+        area_light_up=(
+            _vector3(area_light.get("up"), "area_light.up")
+            if area_light is not None
+            else None
+        ),
+        area_light_size=(
+            _vector2(area_light.get("size"), "area_light.size")
+            if area_light is not None
+            else None
+        ),
+        area_light_d65_scale=(
+            _finite_float(area_light.get("scale"), "area_light.scale")
+            if area_light is not None
+            else 0.0
+        ),
+    )
+    validate_scene_layout(layout)
+    return layout
+
+
+def load_scene_layout(path: Path) -> SceneLayout:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"invalid scene JSON in {path}: {error}") from error
+    return scene_layout_from_dict(data)
+
+
+def save_scene_layout(path: Path, layout: SceneLayout) -> None:
+    validate_scene_layout(layout)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(
+        json.dumps(layout.to_dict(), indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(path)

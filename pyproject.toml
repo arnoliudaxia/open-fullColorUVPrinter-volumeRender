@@ -1,0 +1,41 @@
+[project]
+name = "open-fullcoloruvprinter-volumerender"
+version = "0.1.0"
+description = "Forward spectral rendering for material-indexed UV-printed voxels"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "colour-science>=0.4.6",
+    "drjit",
+    "mitsuba>=3.9.0",
+    "numba",
+    "numpy",
+    "pillow",
+    "scipy",
+    "trimesh",
+]
+
+[project.optional-dependencies]
+cuda = [
+    "torch==2.11.0",
+    "gsplat==1.5.3",
+    "ninja>=1.13.0",
+    "nvidia-cusparselt-cu12==0.7.1",
+    "nvidia-nccl-cu12==2.28.9",
+    "nvidia-nvshmem-cu12==3.4.5",
+]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+nvidia-cusparselt-cu12 = { index = "pytorch-cu128" }
+nvidia-nccl-cu12 = { index = "pytorch-cu128" }
+nvidia-nvshmem-cu12 = { index = "pytorch-cu128" }

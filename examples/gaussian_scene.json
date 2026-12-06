@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "coordinate_space": "normalized_gaussians",
+  "gaussians": {
+    "ply": "point_cloud.ply",
+    "center": [0.0, 0.0, 0.0],
+    "rotation_degrees_xyz": [0.0, 0.0, 0.0],
+    "longest_extent": 1.0
+  },
+  "camera": {
+    "position": [0.0, 0.0, 2.4],
+    "target": [0.0, 0.0, 0.0],
+    "up": [0.0, 1.0, 0.0],
+    "fov_degrees": 32.0
+  },
+  "background": {
+    "rgb": [1.0, 1.0, 1.0]
+  },
+  "environment": {
+    "type": "constant",
+    "radiance_rgb": [1.0, 1.0, 1.0],
+    "scale": 1.0
+  },
+  "color_space": "srgb"
+}

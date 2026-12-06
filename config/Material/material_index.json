@@ -1,0 +1,16 @@
+{
+  "material_to_index": {
+    "white": 0,
+    "yellow": 1,
+    "blue": 2,
+    "red": 3
+  },
+  "bits_per_index": 4,
+  "storage_dtype": "uint8",
+  "packing": {
+    "axis": "X",
+    "low_nibble": "even X",
+    "high_nibble": "odd X",
+    "odd_width_padding": 0
+  }
+}
