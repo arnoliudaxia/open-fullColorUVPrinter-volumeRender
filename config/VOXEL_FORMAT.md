@@ -267,13 +267,13 @@ np.savez_compressed(
 默认渲染命令：
 
 ```bash
-uv run Render/test/render_voxel.py
+uv run Render/render_voxel.py
 ```
 
 指定其他体素文件：
 
 ```bash
-uv run Render/test/render_voxel.py \
+uv run Render/render_voxel.py \
   --voxel-npz path/to/voxel_material_indices.npz \
   --scene-config path/to/layout.json \
   --material-map config/Material/material_index.json \

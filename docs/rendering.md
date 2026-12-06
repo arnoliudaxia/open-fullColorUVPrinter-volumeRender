@@ -109,7 +109,7 @@ uv run Render/test/render_mesh.py \
 
 ## 光谱体素渲染
 
-`Render/test/render_voxel.py` 使用 `cuda_ad_mono + prbvolpath + hdrfilm` 渲染 4 bit 材料索引体素：
+`Render/render_voxel.py` 使用 `cuda_ad_mono + prbvolpath + hdrfilm` 渲染 4 bit 材料索引体素：
 
 - 固定渲染 400–700 nm、间隔 10 nm 的 31 个单色波段；
 - 每个波段使用同一个 seed 渲染一次，不进行多 seed 或 MAD 聚合；
@@ -121,7 +121,7 @@ uv run Render/test/render_mesh.py \
 默认输入位于 `Render/test/example/`；也可显式指定：
 
 ```bash
-uv run Render/test/render_voxel.py \
+uv run Render/render_voxel.py \
   --voxel-npz Render/test/example/part0OnWhiteNoBlack.npz \
   --scene-config Render/test/example/part0_layout.json \
   --output-dir outputs/voxel \
@@ -134,7 +134,7 @@ uv run Render/test/render_voxel.py \
 重复传入 `--scene-config` 会启用 Mitsuba `batch` sensor，将多个视角在水平方向拼接后同时渲染。每个波长只调用一次 `mi.render()`，因此 6 个视角仍然只进行 31 次单色 batch 渲染，而不是 186 次独立渲染：
 
 ```bash
-uv run Render/test/render_voxel.py \
+uv run Render/render_voxel.py \
   --voxel-npz path/to/voxel.npz \
   --scene-config path/to/view_00.json \
   --scene-config path/to/view_01.json \
@@ -154,7 +154,7 @@ uv run Render/test/render_voxel.py \
 | `bits_per_index` | 必须为 `4` |
 | `density` | 可选 float32 数组，形状为 `(Z, Y, X)`，范围 `[0, 1]`；用于缩放 `sigma_t` |
 
-可通过 `--material-map`、`--material-dir`、`--xy-dpi`、`--layer-thickness-um`、`--scene-units-per-mm` 和 `--max-depth` 覆盖材料、物理尺寸及路径深度设置。使用 `--hide-emitters` 可隐藏相机直接看到的环境光或面光源，但光源仍会继续照亮体素。
+可通过 `--material-map`、`--material-dir`、`--xy-dpi`、`--layer-thickness-um`、`--scene-units-per-mm` 和 `--max-depth` 覆盖材料、物理尺寸及路径深度设置。非等距切片可用 `--x-dpi`、`--y-dpi` 分别覆盖 XY DPI；若光谱 CSV 的标定层厚不同于体素层厚，可用 `--material-reference-layer-um` 单独指定。使用 `--hide-emitters` 可隐藏相机直接看到的环境光或面光源，但光源仍会继续照亮体素。
 
 ### 体素渲染输出
 

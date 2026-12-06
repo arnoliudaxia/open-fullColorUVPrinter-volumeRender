@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -49,7 +49,7 @@ with warnings.catch_warnings():
 
 
 HERE = Path(__file__).resolve().parent
-SOURCE_DIR = HERE / "example"
+SOURCE_DIR = HERE / "test" / "example"
 DEFAULT_OUTPUT = ROOT / "outputs" / "voxel"
 
 # Mitsuba D65 averaged over each normalized 10 nm interval
@@ -271,11 +271,17 @@ def parse_args() -> argparse.Namespace:
         default=ROOT / "config" / "Material",
     )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument("--xy-dpi", type=float, default=DEFAULT_XY_DPI)
+    parser.add_argument("--xy-dpi", type=float, default=DEFAULT_XY_DPI, help="Fallback DPI for both axes")
+    parser.add_argument("--x-dpi", type=float, help="Override X-axis DPI")
+    parser.add_argument("--y-dpi", type=float, help="Override Y-axis DPI")
     parser.add_argument(
         "--layer-thickness-um",
         type=float,
         default=DEFAULT_LAYER_THICKNESS_UM,
+    )
+    parser.add_argument(
+        "--material-reference-layer-um", type=float,
+        help="Thickness used to calibrate CSV extinction; defaults to the voxel layer thickness",
     )
     parser.add_argument("--scene-units-per-mm", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=61000)
@@ -295,8 +301,17 @@ def parse_args() -> argparse.Namespace:
     if args.scene_configs is None:
         args.scene_configs = [SOURCE_DIR / "part0_layout.json"]
 
+    if args.x_dpi is None:
+        args.x_dpi = args.xy_dpi
+    if args.y_dpi is None:
+        args.y_dpi = args.xy_dpi
+    if args.material_reference_layer_um is None:
+        args.material_reference_layer_um = args.layer_thickness_um
     positive = {
         "xy-dpi": args.xy_dpi,
+        "x-dpi": args.x_dpi,
+        "y-dpi": args.y_dpi,
+        "material-reference-layer-um": args.material_reference_layer_um,
         "layer-thickness-um": args.layer_thickness_um,
         "scene-units-per-mm": args.scene_units_per_mm,
         "width": args.width,
@@ -304,7 +319,7 @@ def parse_args() -> argparse.Namespace:
         "spp": args.spp,
         "max-depth": args.max_depth,
     }
-    invalid = [name for name, value in positive.items() if value <= 0]
+    invalid = [name for name, value in positive.items() if not math.isfinite(value) or value <= 0]
     if invalid:
         parser.error(f"these arguments must be positive: {', '.join(invalid)}")
     if args.seed < 0:
@@ -451,12 +466,11 @@ def prepare_geometry(
     dict[str, object],
 ]:
     nz, ny, nx = shape_zyx
-    xy_pitch_mm = 25.4 / args.xy_dpi
+    x_pitch_mm = 25.4 / args.x_dpi
+    y_pitch_mm = 25.4 / args.y_dpi
     z_pitch_mm = args.layer_thickness_um / 1000.0
-    extent_xyz = (
-        np.asarray([nx * xy_pitch_mm, ny * xy_pitch_mm, nz * z_pitch_mm])
-        * args.scene_units_per_mm
-    )
+    extent_mm_xyz = [nx * x_pitch_mm, ny * y_pitch_mm, nz * z_pitch_mm]
+    extent_xyz = np.asarray(extent_mm_xyz) * args.scene_units_per_mm
     largest_extent = float(extent_xyz.max())
     center = np.asarray(layout.volume_center, dtype=np.float64) * largest_extent
     rotation_degrees = layout.volume_rotation_degrees_xyz
@@ -505,31 +519,31 @@ def prepare_geometry(
         tuple(float(value) for value in box_max),
     )
     layer_scene = z_pitch_mm * args.scene_units_per_mm
+    material_layer_scene = args.material_reference_layer_um / 1000.0 * args.scene_units_per_mm
     metadata = {
         "voxel_shape_zyx": list(shape_zyx),
-        "xy_dpi": args.xy_dpi,
-        "xy_pitch_mm": xy_pitch_mm,
+        "xy_dpi": args.x_dpi if args.x_dpi == args.y_dpi else None,
+        "xy_pitch_mm": x_pitch_mm if args.x_dpi == args.y_dpi else None,
+        "x_dpi": args.x_dpi,
+        "y_dpi": args.y_dpi,
+        "voxel_pitch_mm_xyz": [x_pitch_mm, y_pitch_mm, z_pitch_mm],
         "layer_thickness_um": args.layer_thickness_um,
         "scene_units_per_mm": args.scene_units_per_mm,
-        "extent_mm_xyz": [
-            nx * xy_pitch_mm,
-            ny * xy_pitch_mm,
-            nz * z_pitch_mm,
-        ],
+        "extent_mm_xyz": extent_mm_xyz,
         "extent_scene_xyz": extent_xyz.tolist(),
         "largest_extent_scene_units": largest_extent,
         "volume_center_scene_xyz": center.tolist(),
         "volume_rotation_degrees_xyz": list(rotation_degrees),
-        "sigma_t_conversion": (
-            "sigma_t_per_layer / layer_thickness_scene_units"
-        ),
+        "sigma_t_conversion": "sigma_t_per_layer / material_reference_layer_scene_units",
         "layer_thickness_scene_units": layer_scene,
+        "material_reference_layer_um": args.material_reference_layer_um,
+        "material_reference_layer_scene_units": material_layer_scene,
         "volume_boundary_bsdf": "null",
         "density_min": float(density.min()),
         "density_max": float(density.max()),
         "density_mean": float(density.mean()),
     }
-    return grid, boundary_to_world, layer_scene, metadata
+    return grid, boundary_to_world, material_layer_scene, metadata
 
 
 def validate_batch_layouts(layouts: list, paths: list[Path]) -> None:
