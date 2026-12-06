@@ -156,6 +156,19 @@ uv run Render/render_voxel.py \
 
 可通过 `--material-map`、`--material-dir`、`--xy-dpi`、`--layer-thickness-um`、`--scene-units-per-mm` 和 `--max-depth` 覆盖材料、物理尺寸及路径深度设置。非等距切片可用 `--x-dpi`、`--y-dpi` 分别覆盖 XY DPI；若光谱 CSV 的标定层厚不同于体素层厚，可用 `--material-reference-layer-um` 单独指定。使用 `--hide-emitters` 可隐藏相机直接看到的环境光或面光源，但光源仍会继续照亮体素。
 
+### 自动或手动选择 GPU
+
+统一使用 `Render/render_voxel.py`。不传 `--gpus` 时自动使用所有 CUDA 可见设备（最多 31 张，每张至少一个波段）。也可用 `--gpus` 手动指定 1–4 个不同的 GPU 编号。例如：
+
+```bash
+uv run Render/render_voxel.py --gpus 0 1 \
+  --width 512 --height 512 --spp 64
+```
+
+只传 `--gpus 0` 时，所有 31 个波段都在 GPU 0 上按原顺序渲染。传入多卡时，每张卡开启一个独立进程并交错分配波段；单视角和批量视角均可使用。每个波段仍使用同一 seed，合并按波长排序的辐射度后才转换为 sRGB。单卡与多卡的输出格式相同，`run_metadata.json` 记录 GPU 波段分配。若设置了 `CUDA_VISIBLE_DEVICES`，`--gpus` 按该列表内的序号选择。
+
+每张卡都必须能装下完整体素网格，双卡不会增加单个体数据可用的显存。低分辨率的小任务可能因进程启动和交换数据而更慢。
+
 ### 体素渲染输出
 
 | 文件 | 内容 |

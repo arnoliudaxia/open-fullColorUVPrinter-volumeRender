@@ -31,7 +31,8 @@ uv run python -m unittest discover -s tests -v
 .
 ├── Render/
 │   ├── scene_layout.py                [模块] 读取并校验体素场景 JSON，处理相机、体积变换和光源配置。
-│   ├── render_voxel.py                [入口] 读取 4 bit 材料索引 NPZ 和材料光谱；逐波段渲染 400–700 nm，输出 sRGB 图像和光谱数据，支持多视角批处理。
+│   ├── render_voxel.py                [入口] 默认用全部可见 GPU 渲染 31 个波段；支持手动选卡和多视角批处理，输出光谱和 sRGB 图像。
+│   ├── _voxel_renderer.py            [模块] 读取材料索引与光谱、构建 Mitsuba 场景、渲染并导出结果。
 │   └── test/                         表面渲染、占用体生成和样例
 │       ├── render_mesh.py             [入口] 渲染 OBJ 纹理、顶点色或 GLB；默认直接输出底色，也可启用光照，并生成抗锯齿轮廓 mask。
 │       ├── build_mesh_occupancy.py    [入口] 对封闭 OBJ/GLB 做射线奇偶判定，生成打印分辨率的占用体，可附带表面壳层掩码。
@@ -50,6 +51,7 @@ uv run python -m unittest discover -s tests -v
 ├── examples/                         3DGS 场景模板；需自备 PLY。
 ├── tests/
 │   ├── test_bmp_zip_to_render_voxel.py [测试] 验证 BMP 层序、掩码极性、材料合并、打包和重叠报错。
+│   ├── test_render_voxel_gpu_dispatch.py [测试] 验证 GPU 选择、1–4 卡波段划分和光谱合并。
 │   ├── test_render_mesh.py            [测试] 验证无光照底色、纹理与顶点色、轮廓以及光照模式。
 │   └── test_gaussian_splatting.py     [测试] 验证 PLY 解码、相机投影、模型归一化和输出目录保护。
 └── docs/                             命令示例、输入输出格式与可选依赖说明。
