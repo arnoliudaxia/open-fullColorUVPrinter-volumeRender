@@ -48,6 +48,7 @@ uv run python -m unittest discover -s tests -v
 ├── config/
 │   ├── Material/                     材料索引映射及各材料的光谱 CSV。
 │   └── Scene/                        体素场景布局配置。
+├── Data/DIY-CMY渐变三棱锥/            DIY 打印切片、场景配置及本地渲染结果。
 ├── examples/                         3DGS 场景模板；需自备 PLY。
 ├── tests/
 │   ├── test_bmp_zip_to_render_voxel.py [测试] 验证 BMP 层序、掩码极性、材料合并、打包和重叠报错。
@@ -62,6 +63,7 @@ uv run python -m unittest discover -s tests -v
 ## 文档
 
 - [渲染命令、输入输出与 occupancy 生成](docs/rendering.md)
+- [DIY 打印机体素数据说明与三棱锥样例](docs/diy-printer-voxel-data.md)
 - [4 bit 体素 NPZ 格式与 PNG 切片转换](config/VOXEL_FORMAT.md)
 - [3D Gaussian Splatting（可选 CUDA 依赖）](docs/gaussian-splatting.md)
 
