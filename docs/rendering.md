@@ -178,9 +178,11 @@ uv run Render/render_voxel.py --gpus 0 1 \
 | `mono31_single_seed.npz` | 31 波段辐射度、参考白、XYZ、线性及编码后的 sRGB |
 | `spectral_rgb.npz` | 波长、辐射度、XYZ、线性及编码后的 sRGB |
 | `metadata.json` | 相机和核心渲染设置 |
-| `run_metadata.json` | 输入、几何、逐波段耗时和完整运行参数 |
+| `run_metadata.json` | 输入、几何、逐波段耗时、总耗时 `elapsed_seconds` 和完整运行参数 |
 
-单视角时这些文件直接写入 `--output-dir`；batch 多视角时，每个视角写入独立子目录，并在 `--output-dir/run_metadata.json` 保存整批视角的汇总信息。
+单视角时这些文件直接写入 `--output-dir`。batch 多视角时，每个视角写入独立子目录，渲染结束后按 `--scene-config` 的传入顺序生成带视角标签的 `--output-dir/contact_sheet.png`，并在 `--output-dir/run_metadata.json` 保存整批视角的汇总信息。
+
+结束时会打印总墙钟耗时（秒），与 `run_metadata.json` 的 `elapsed_seconds` 对应。它包含 CUDA 初始化、渲染、波段合并、结果写盘及多视角拼图，不是各 GPU 耗时之和。
 
 ## 从封闭网格生成 occupancy
 

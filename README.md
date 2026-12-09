@@ -37,7 +37,7 @@ uv run python -m unittest discover -s tests -v
 ├── Optimizer/
 │   └── build_mesh_occupancy.py        [入口] 对封闭 OBJ/GLB 做射线奇偶判定，生成打印分辨率的占用体，可附带表面壳层掩码。
 ├── utility/
-│   ├── bmp_zip_to_render_voxel.py     [入口] 读取逐层 BMP 掩码 ZIP，输出材料索引 NPZ、材料映射和 DPI 元数据。
+│   ├── bmp_zip_to_render_voxel.py     [入口] 读取逐层 BMP 掩码 ZIP，忽略支撑，用共享 DIY 映射输出材料索引 NPZ 和元数据。
 │   ├── pngs_to_render_voxel.py        [入口] 将材料色 PNG 切片映射并打包为 4 bit 材料索引 NPZ，同时输出颜色映射报告。
 │   ├── render_gaussian_splat.py      [入口] 使用 CUDA gsplat 渲染 Graphdeco PLY，输出单视角或多视角的 RGB 与透明度 mask。
 │   ├── gaussian_splatting.py         [模块] 解析 3DGS PLY，解码高斯参数，并提供模型归一化和相机计算。

@@ -4,8 +4,8 @@ DIY 打印机用逐层的 **材料掩码** 描述体素：每层有 8 张 BMP，
 
 ## 输入 ZIP 格式
 
-- ZIP 根目录包含 `config.json`，其中 `xdpi`、`ydpi` 分别给出 X/Y 方向每英寸的像素数。Z 层厚由实际打印参数给出，不从 DPI 或文件名推算。
-- 层目录从 `1/` 开始连续编号，每层有 `1.bmp` 到 `8.bmp`，所有 BMP 都是同尺寸的 1 bit 图像。
+- ZIP 根目录可用 `config.json` 的 `xdpi` / `ydpi`，也可在没有 `config.json` 时使用 `metadata.json` 的 `requested_dpi`。如果后者含 `spacing_mm`，转换器会记录其 Z 层厚；渲染时仍需用 `--layer-thickness-um` 显式传入。
+- 层目录从 `1/` 开始连续编号，每层需有 `1.bmp` 到 `8.bmp` 中除 `3.bmp` 外的通道，参与转换的 BMP 都是同尺寸的 1 bit 图像。
 - 黑像素表示该通道喷印材料，白像素表示该通道未激活。所有通道均未激活的位置为空气（零消光）；透明材料与空气并不等同。
 - 转为 `(Z, Y, X)` 体素数组时，第 1 层对应 `z=0`，BMP 底行对应 `y=0`。
 
@@ -13,12 +13,12 @@ DIY 打印机用逐层的 **材料掩码** 描述体素：每层有 8 张 BMP，
 | --- | --- | --- |
 | `1.bmp` | 青 C | `blue.csv`（历史命名） |
 | `2.bmp` | 品红 M | `red.csv`（历史命名） |
-| `3.bmp` | 支撑 | `support.csv`（激活时需自备） |
+| `3.bmp` | 支撑 | 始终忽略；只有支撑的位置转为空气 |
 | `4.bmp` | 黄 Y | `yellow.csv` |
 | `5.bmp` / `6.bmp` | 透明 | `transparent.csv`（激活时需自备） |
 | `7.bmp` / `8.bmp` | 白 | `white.csv` |
 
-同种材料的两个通道取并集；不同材料若占据同一像素，转换器会报错，不会擅自混色或选优先级。转换输出 `voxels.npz`、配套的 `material_index.json` 和记录原始 DPI 与计数的 `conversion_metadata.json`。NPZ 的打包规则见 [4 bit 材料索引体素格式](../config/VOXEL_FORMAT.md)。
+忽略支撑后，同种材料的两个通道取并集；不同材料若占据同一像素，转换器会报错。所有 DIY 数据使用固定的 [材料索引映射](../config/Material/diy_material_index.json)，转换只输出 `voxels.npz` 和 `conversion_metadata.json`，不再为每份数据生成映射。渲染只加载实际出现的材料光谱；仅当存在透明体素时才需要 `transparent.csv`。NPZ 打包规则见 [4 bit 材料索引体素格式](../config/VOXEL_FORMAT.md)。旧 NPZ 若由旧版转换器生成，请先确认旧映射中的已用编号与共享映射一致，否则重新转换。
 
 ## 样例：CMY 渐变三棱锥
 
@@ -32,7 +32,7 @@ Data/DIY-CMY渐变三棱锥/
 ├── scenes/
 │   ├── oblique.json                   斜视相机
 │   └── faces/                         底面和三个侧面的正视相机
-├── voxel/                             转换后的 NPZ、材料索引映射和元数据
+├── voxel/                             转换后的 NPZ 和元数据
 └── renders/
     ├── oblique/                       斜视渲染：rgb.png、EXR、光谱数据及元数据
     ├── faces/                         四面正视渲染与 contact_sheet.png
@@ -53,15 +53,14 @@ uv run utility/bmp_zip_to_render_voxel.py \
 
 uv run Render/render_voxel.py \
   --voxel-npz "$case_dir/voxel/voxels.npz" \
-  --material-map "$case_dir/voxel/material_index.json" \
+  --material-map config/Material/diy_material_index.json \
   --scene-config "$case_dir/scenes/oblique.json" \
   --x-dpi 1200 --y-dpi 600 --layer-thickness-um 22 \
   --material-reference-layer-um 14 \
-  --width 768 --height 768 --spp 64 --hide-emitters \
-  --output-dir "$case_dir/renders/oblique"
+  --width 1024 --height 1024 --spp 256 --hide-emitters \
+  --output-dir "$case_dir/renders/mainShot"
 ```
 
-斜视图为 `renders/oblique/rgb.png`。预览使用仓库现有的材料光谱，不代表这台 DIY 打印机的墨材实测色彩。
 
 ### 四个三角面正视图
 
@@ -71,17 +70,16 @@ uv run Render/render_voxel.py \
 case_dir='Data/DIY-CMY渐变三棱锥'
 
 uv run Render/render_voxel.py \
-  --voxel-npz outputs/cmy_bmp/voxels.npz \
-  --material-map outputs/cmy_bmp/material_index.json \
-  --scene-config config/Scene/cmy_bmp_faces/base.json \
-  --scene-config config/Scene/cmy_bmp_faces/side_neg_y.json \
-  --scene-config config/Scene/cmy_bmp_faces/side_neg_x.json \
-  --scene-config config/Scene/cmy_bmp_faces/side_pos_x.json \
+  --voxel-npz "$case_dir/voxel/voxels.npz" \
+  --material-map config/Material/diy_material_index.json \
+  --scene-config "$case_dir/scenes/faces/base.json" \
+  --scene-config "$case_dir/scenes/faces/side_neg_y.json" \
+  --scene-config "$case_dir/scenes/faces/side_neg_x.json" \
+  --scene-config "$case_dir/scenes/faces/side_pos_x.json" \
   --x-dpi 1200 --y-dpi 600 --layer-thickness-um 22 \
   --material-reference-layer-um 14 \
-  --width 768 --height 768 --spp 256 --hide-emitters \
-  --output-dir outputs/cmy_bmp/faces
-
+  --width 1024 --height 1024 --spp 256 --hide-emitters \
+  --output-dir "$case_dir/renders/faces"
 ```
 
-四个视角的图像分别位于 `renders/faces/<视角名>/rgb.png`。默认使用所有 CUDA 可见 GPU；如只想用一张卡，可给渲染命令加 `--gpus 0`。
+四个视角的图像分别位于 `renders/faces/<视角名>/rgb.png`，渲染结束后自动生成 `renders/faces/contact_sheet.png`。默认使用所有 CUDA 可见 GPU；如只想用一张卡，可给渲染命令加 `--gpus 0`。

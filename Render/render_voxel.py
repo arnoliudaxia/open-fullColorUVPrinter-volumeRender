@@ -125,6 +125,7 @@ def merge_bands(parts: list[tuple[Path, dict]], band_count: int) -> tuple[np.nda
 
 
 def main() -> None:
+    started = time.perf_counter()
     try:
         count = visible_device_count()
         if count == 0:
@@ -139,7 +140,6 @@ def main() -> None:
     if args.gpus is None and count > band_count:
         print(f"Using {band_count} of {count} visible CUDA devices (one per wavelength band)", flush=True)
 
-    started = time.perf_counter()
     device_count = len(devices)
     assignments = assign_bands(band_count, device_count)
     with TemporaryDirectory(prefix="volume-render-bands-") as tmp:

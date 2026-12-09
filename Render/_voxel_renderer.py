@@ -34,6 +34,8 @@ from Render.scene_layout import (  # noqa: E402
     load_scene_layout,
 )
 
+from utility.contact_sheet import save_contact_sheet  # noqa: E402
+
 with warnings.catch_warnings():
     warnings.filterwarnings(
         "ignore", message='.*"SciPy" related API features are not available.*'
@@ -300,6 +302,14 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
     args = parser.parse_args()
     if args.scene_configs is None:
         args.scene_configs = [SOURCE_DIR / "part0_layout.json"]
+    for flag, paths in (
+        ("--voxel-npz", [args.voxel_npz]),
+        ("--material-map", [args.material_map]),
+        ("--scene-config", args.scene_configs),
+    ):
+        for path in paths:
+            if not path.is_file():
+                parser.error(f"{flag} file does not exist: {path}")
 
     if args.x_dpi is None:
         args.x_dpi = args.xy_dpi
@@ -405,7 +415,7 @@ def load_materials(
 def load_packed_voxels(
     path: Path,
     valid_indices: set[int],
-) -> tuple[np.ndarray, np.ndarray, tuple[int, int, int], bool]:
+) -> tuple[np.ndarray, np.ndarray, tuple[int, int, int], bool, set[int]]:
     with np.load(path, allow_pickle=False) as archive:
         required = {
             "material_indices_packed",
@@ -450,7 +460,7 @@ def load_packed_voxels(
         raise ValueError(f"{path} has invalid density shape or non-finite values")
     if np.any((density < 0.0) | (density > 1.0)):
         raise ValueError(f"{path} density must be in [0, 1]")
-    return packed, np.ascontiguousarray(density), shape, has_density
+    return packed, np.ascontiguousarray(density), shape, has_density, observed
 
 
 def prepare_geometry(
@@ -663,17 +673,12 @@ def build_band_scene(
     layout,
     largest_extent: float,
 ) -> mi.Scene:
-    sigma_t = np.asarray(
-        [
-            material.sigma_t_per_layer[band_index] / layer_scene
-            for material in materials
-        ],
-        dtype=np.float32,
-    )
-    albedo = np.asarray(
-        [material.albedo[band_index] for material in materials],
-        dtype=np.float32,
-    )
+    # A shared mapping may have unused indices between materials in this volume.
+    sigma_t = np.zeros(materials[-1].index + 1, dtype=np.float32)
+    albedo = np.zeros_like(sigma_t)
+    for material in materials:
+        sigma_t[material.index] = material.sigma_t_per_layer[band_index] / layer_scene
+        albedo[material.index] = material.albedo[band_index]
     sigma_volume = IndexedScalarVolume(
         grid,
         sigma_t,
@@ -887,9 +892,11 @@ def render_spectrum(
     layout = layouts[0]
 
     material_map = load_material_map(args.material_map)
-    materials = load_materials(args.material_dir, material_map)
-    packed, density, shape_zyx, has_density = load_packed_voxels(
+    packed, density, shape_zyx, has_density, observed = load_packed_voxels(
         args.voxel_npz, set(material_map.values())
+    )
+    materials = load_materials(
+        args.material_dir, {name: index for name, index in material_map.items() if index in observed}
     )
     grid, boundary_to_world, layer_scene, geometry = prepare_geometry(
         args, packed, density, shape_zyx, layout
@@ -1010,17 +1017,22 @@ def write_render_results(
         "cameras": cameras,
         "views": view_outputs,
         "bands": run["bands"],
-        "elapsed_seconds": time.perf_counter() - started,
         "rgb_png": str(png_paths[0]),
         "rgb_pngs": [str(path) for path in png_paths],
     }
     if extra_metadata is not None:
         summary.update(extra_metadata)
+    if view_count > 1:
+        contact_sheet = output / "contact_sheet.png"
+        save_contact_sheet(contact_sheet, list(zip(view_names, png_paths, strict=True)))
+        summary["contact_sheet_png"] = str(contact_sheet)
+    elapsed_seconds = time.perf_counter() - started
+    summary["elapsed_seconds"] = elapsed_seconds
     (output / "run_metadata.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
     print(
         f"Done: rendered {view_count} view(s) with {len(wavelengths)} "
-        f"batched mono-band calls into {output}",
+        f"batched mono-band calls in {elapsed_seconds:.2f} s (total wall time) into {output}",
         flush=True,
     )

@@ -16,9 +16,11 @@ from PIL import Image
 
 
 # The existing CMYW calibration uses blue.csv for cyan and red.csv for magenta.
-CHANNELS = {1: 'blue', 2: 'red', 3: 'support', 4: 'yellow',
+CHANNELS = {1: 'blue', 2: 'red', 4: 'yellow',
             5: 'transparent', 6: 'transparent', 7: 'white', 8: 'white'}
-MATERIAL_IDS = {name: i for i, name in enumerate(('air', *dict.fromkeys(CHANNELS.values())))}
+SUPPORT_CHANNEL = 3  # Optional in the archive; never contributes to occupancy.
+ROOT = Path(__file__).resolve().parents[1]
+MATERIAL_MAP = Path('config/Material/diy_material_index.json')
 MEMBER = re.compile(r'([1-9][0-9]*)/([1-8])\.bmp', re.IGNORECASE)
 
 
@@ -33,12 +35,23 @@ def read_mask(archive: ZipFile, path: str) -> np.ndarray:
 def convert(source: Path, output: Path) -> dict:
     layer_files: dict[int, dict[int, str]] = {}
     raw_counts: Counter[int] = Counter()
-    voxel_counts = np.zeros(len(MATERIAL_IDS), dtype=np.int64)
+    material_ids = json.loads((ROOT / MATERIAL_MAP).read_text())['material_to_index']
+    voxel_counts = np.zeros(max(material_ids.values()) + 1, dtype=np.int64)
+    layer_thickness_um = None
     with ZipFile(source) as archive:
-        config = json.loads(archive.read('config.json').decode('utf-8-sig'))
-        xdpi, ydpi = (float(config[key]) for key in ('xdpi', 'ydpi'))
+        if 'config.json' in archive.namelist():
+            config = json.loads(archive.read('config.json').decode('utf-8-sig'))
+            xdpi, ydpi = (float(config[key]) for key in ('xdpi', 'ydpi'))
+        else:
+            metadata = json.loads(archive.read('metadata.json').decode('utf-8-sig'))
+            xdpi, ydpi = map(float, metadata['requested_dpi'])
+            if 'spacing_mm' in metadata:
+                _, _, z_mm = map(float, metadata['spacing_mm'])
+                if not math.isfinite(z_mm) or z_mm <= 0:
+                    raise ValueError('metadata.json spacing_mm must provide positive Z spacing')
+                layer_thickness_um = z_mm * 1000
         if any(not math.isfinite(dpi) or dpi <= 0 for dpi in (xdpi, ydpi)):
-            raise ValueError('config.json must provide positive xdpi and ydpi')
+            raise ValueError('ZIP metadata must provide positive X/Y DPI')
         for member in archive.namelist():
             if not member.lower().endswith('.bmp'):
                 continue
@@ -47,6 +60,8 @@ def convert(source: Path, output: Path) -> dict:
                 raise ValueError(f'{member}: expected <layer>/<1-8>.bmp')
             layer, channel = map(int, match.groups())
             files = layer_files.setdefault(layer, {})
+            if channel == SUPPORT_CHANNEL:
+                continue
             if channel in files:
                 raise ValueError(f'duplicate BMP for layer {layer}, channel {channel}')
             files[channel] = member
@@ -67,40 +82,26 @@ def convert(source: Path, output: Path) -> dict:
                 if mask.shape != indices.shape:
                     raise ValueError(f'{path}: size does not match the first BMP')
                 raw_counts[channel] += int(np.count_nonzero(mask))
-                idx = MATERIAL_IDS[name]
+                idx = material_ids[name]
                 if np.any(mask & (indices != 0) & (indices != idx)):
                     raise ValueError(f'{path}: overlapping masks for different materials')
                 indices[mask] = idx
-            voxel_counts += np.bincount(indices.ravel(), minlength=len(MATERIAL_IDS))
+            voxel_counts += np.bincount(indices.ravel(), minlength=voxel_counts.size)
             packed[layer - 1] = indices[:, 0::2]
             packed[layer - 1, :, :nx // 2] |= indices[:, 1::2] << 4
-
-    # Keep air at index zero, and only map assigned materials so absent channels
-    # don't require optical calibration files. Assigned support/clear still do.
-    names = [name for name, idx in MATERIAL_IDS.items() if idx == 0 or voxel_counts[idx]]
-    mapping = {name: i for i, name in enumerate(names)}
-    if any(MATERIAL_IDS[name] != idx for name, idx in mapping.items()):
-        lookup = np.zeros(256, dtype=np.uint8)
-        remap = np.zeros(16, dtype=np.uint8)
-        for name, idx in mapping.items():
-            remap[MATERIAL_IDS[name]] = idx
-        vals = np.arange(256, dtype=np.uint8)
-        lookup[:] = remap[vals & 15] | (remap[vals >> 4] << 4)
-        for layer in packed:
-            layer[:] = lookup[layer]
 
     output.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(output / 'voxels.npz', material_indices_packed=packed,
                         shape_zyx=np.array([nz, ny, nx], dtype=np.uint32),
                         bits_per_index=np.uint8(4))
-    material_map = {'bits_per_index': 4, 'material_to_index': mapping}
-    (output / 'material_index.json').write_text(json.dumps(material_map, indent=2) + '\n')
     metadata = {
         'source': str(source.resolve()), 'shape_zyx': [nz, ny, nx],
-        'x_dpi': xdpi, 'y_dpi': ydpi, 'layer_thickness_um': None,
+        'material_map': MATERIAL_MAP.as_posix(), 'ignored_channels': [SUPPORT_CHANNEL],
+        'x_dpi': xdpi, 'y_dpi': ydpi, 'layer_thickness_um': layer_thickness_um,
         'z_order': 'layer 1 at z=0', 'y_order': 'BMP bottom row at y=0',
         'bmp_set_pixels': {str(channel): raw_counts[channel] for channel in CHANNELS},
-        'voxel_counts': {name: int(voxel_counts[MATERIAL_IDS[name]]) for name in names},
+        'voxel_counts': {name: int(voxel_counts[idx]) for name, idx in material_ids.items()
+                         if idx == 0 or voxel_counts[idx]},
     }
     (output / 'conversion_metadata.json').write_text(json.dumps(metadata, indent=2) + '\n')
     return metadata
