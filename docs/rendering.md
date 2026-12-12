@@ -4,10 +4,6 @@
 
 所有脚本均可通过 `uv run` 直接执行。渲染脚本使用 Mitsuba 的 `ldsampler`；`--spp` 必须同时是完全平方数和 2 的幂，例如 `4`、`16`、`64`、`256` 或 `1024`。
 
-## 3D Gaussian Splatting PLY
-
-Graphdeco 格式的 3DGS PLY 使用 `utility/render_gaussian_splat.py` 和 CUDA gsplat 渲染。请自备 PLY；安装、场景配置和输出说明参见 [3D Gaussian Splatting](gaussian-splatting.md)。
-
 ## 表面网格渲染（OBJ/GLB）
 
 `Render/render_mesh.py` 默认使用 `cuda_ad_rgb + unlit` 渲染表面网格：相机射线命中第一个可见表面后直接读取 base color，不计算光照、阴影、高光或间接反射，也不受 roughness、metallic、transmission 影响。几何遮挡与抗锯齿保留，背景固定为黑色。使用 `--integrator path` 可恢复原来的物理光照渲染。
