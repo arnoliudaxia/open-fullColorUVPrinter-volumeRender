@@ -63,6 +63,21 @@ uv run Render/render_voxel.py \
 ```
 
 
+### 自选视角（可选）
+
+转换出 `voxels.npz` 后，可以先用网页取景器代替上面的斜视渲染，确定机位后再计算光谱：
+
+```bash
+case_dir='Data/DIY-CMY渐变三棱锥'
+uv run utility/view_voxel.py \
+  --voxel-npz "$case_dir/voxel/voxels.npz" \
+  --material-map config/Material/diy_material_index.json \
+  --scene-config "$case_dir/scenes/oblique.json" \
+  --x-dpi 1200 --y-dpi 600 --layer-thickness-um 22
+```
+
+在[网页取景器](rendering.md#网页调整体素视角)中调整构图，将下载的场景保存到 `$case_dir/scenes/selected.json`。复用上面的渲染命令，将 `--scene-config` 改为该文件，`--output-dir` 改为 `"$case_dir/renders/selected"`。保持所选画幅，并保留渲染时的 `--material-reference-layer-um 14`。
+
 ### 四个三角面正视图
 
 相机沿从该样本体素轮廓拟合出的外法线放置，朝向对应面的中心。若修改物理尺寸，不应直接沿用这些相机法线。

@@ -8,12 +8,15 @@
 
 ```text
 BMP 掩码 ZIP ─┐
-              ├─→ 4 bit 材料索引 NPZ ─┐
-PNG 颜色切片 ─┘                       ├─→ 光谱体渲染 ─→ sRGB 预览
-材料索引映射 + 材料光谱 CSV ──────────┘
+              ├─→ 4 bit 材料索引 NPZ ─→ 网页选视角 ─→ 场景 JSON
+PNG 颜色切片 ─┘
+
+体素 NPZ + 场景 JSON + 材料映射与光谱 CSV ─→ 光谱体渲染 ─→ sRGB 预览
 
 OBJ / GLB ─→ 表面渲染 ─→ RGB + 轮廓 mask
 ```
+
+首次渲染新模型时，建议先用[网页取景器](#网页取景器)确认构图，再做光谱渲染。已有满意的场景 JSON 时，可跳过取景步骤。
 
 ## 快速开始
 
@@ -34,6 +37,30 @@ uv run Render/render_mesh.py --width 128 --height 128 --spp 16
 uv run python -m unittest discover -s tests -v
 ```
 
+## 网页取景器
+
+**1. 预览外形。** 以随仓体素为例，运行以下命令后自动打开 [本地取景器](http://127.0.0.1:8765/)。这一步不计算光谱。
+
+```bash
+uv run utility/view_voxel.py \
+  --voxel-npz examples/Part0OnWhiteNoBlack/part0OnWhiteNoBlack.npz \
+  --scene-config examples/Part0OnWhiteNoBlack/part0_layout.json
+```
+
+**2. 选择机位。** 先选画幅，再用左键旋转、右键平移、滚轮缩放。点击「下载场景」，将下载的 JSON 放到仓库的 `outputs/camera.json`。按 Ctrl+C 停止服务。
+
+**3. 用选定机位渲染。** 以下命令使用默认样例和 1:1 画幅。先用低采样检查效果，确认后再提高分辨率和采样数。
+
+```bash
+uv run Render/render_voxel.py --scene-config outputs/camera.json \
+  --width 256 --height 256 --spp 16 --output-dir outputs/preview
+
+uv run Render/render_voxel.py --scene-config outputs/camera.json \
+  --width 1024 --height 1024 --spp 256 --output-dir outputs/final
+```
+
+场景 JSON 不包含体素路径、材料映射、DPI、层厚或画幅。使用自己的模型时，取景和渲染要传入相同的数据与物理尺寸参数，并保持相同的宽高比。详见[网页调整体素视角](docs/rendering.md#网页调整体素视角)。
+
 ## 使用自己的体素数据
 
 - **材料映射**：渲染时要使用与生成 NPZ 时相同的映射。例如，白色在[默认映射](config/Material/material_index.json)中的索引为 `0`，在 [DIY 映射](config/Material/diy_material_index.json)中的索引为 `4`。渲染 DIY 转换器生成的 NPZ 时，请指定 `--material-map config/Material/diy_material_index.json`。
@@ -51,6 +78,7 @@ uv run python -m unittest discover -s tests -v
 │   ├── _voxel_renderer.py                 [模块] 读取材料索引与光谱、构建 Mitsuba 场景、渲染并导出结果。
 │   └── render_mesh.py                     [入口] 渲染 OBJ 纹理、顶点色或 GLB；默认直接输出底色，也可启用光照，并生成抗锯齿轮廓 mask。
 ├── utility/
+│   ├── view_voxel.py                      [入口] 从体素 NPZ 生成离线网页取景器，导出场景 JSON。
 │   ├── bmp_zip_to_render_voxel.py         [入口] 读取逐层 BMP 掩码 ZIP，忽略支撑，用共享 DIY 映射输出材料索引 NPZ 和元数据。
 │   ├── pngs_to_render_voxel.py            [入口] 将材料色 PNG 切片映射并打包为 4 bit 材料索引 NPZ，同时输出颜色映射报告。
 │   ├── contact_sheet.py                   [模块] 按输入顺序拼接多视角预览，保留图像宽高比并标注视角。

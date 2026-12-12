@@ -103,6 +103,25 @@ uv run Render/render_mesh.py \
 | `scene_config.json` | 本次视角配置；资源路径已转换为绝对路径 |
 | `run_metadata.json` | 渲染参数、相机、材质、网格和耗时等元数据 |
 
+## 网页调整体素视角
+
+使用与正式渲染一致的体素、映射、场景和物理尺寸参数生成独立 HTML。示例：
+
+```bash
+uv run utility/view_voxel.py \
+  --voxel-npz examples/Part0OnWhiteNoBlack/part0OnWhiteNoBlack.npz \
+  --scene-config examples/Part0OnWhiteNoBlack/part0_layout.json \
+  --output outputs/camera.html
+```
+
+生成后默认启动本地 HTTP 服务并打开浏览器，地址为 `http://127.0.0.1:8765/`，按 Ctrl+C 停止。`--port` 可更换端口，`--no-browser` 关闭自动打开，`--no-serve` 仅生成离线 HTML。服务只提供取景器页面；如需局域网访问，可在可信网络中指定 `--host 0.0.0.0`，用服务器局域网 IP 访问。
+
+1. 用支持 WebGL 2 的浏览器访问取景器。左键旋转，右键或 Shift + 左键平移，滚轮调整距离，双击恢复初始机位。
+2. 选择目标画幅，使用六个轴向按钮、居中适配、水平视场角和画面旋转调整构图。切换画幅会自动重新适配。
+3. 下载 JSON，放在例如 `outputs/camera.json`；然后用 `uv run Render/render_voxel.py --scene-config outputs/camera.json --width 512 --height 512` 渲染该样例。画幅不写入 JSON，需用相应的宽高比。自有数据还需传入与预览一致的 NPZ、映射、DPI 和层厚。
+
+预览只从非空气、非零密度的体素提取近似表面，不模拟颜色、透光或光照。若材料表没有空气且未提供密度，整个体积可能显示为实心长方体。细小结构可能在采样中丢失，可将 `--resolution` 从默认 192 提高至 256 或 384。此参数只影响预览网格，不影响最终渲染。
+
 ## 光谱体素渲染
 
 `Render/render_voxel.py` 使用 `cuda_ad_mono + prbvolpath + hdrfilm` 渲染 4 bit 材料索引体素：
