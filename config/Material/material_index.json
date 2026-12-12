@@ -3,7 +3,8 @@
     "white": 0,
     "yellow": 1,
     "blue": 2,
-    "red": 3
+    "red": 3,
+    "black": 4
   },
   "bits_per_index": 4,
   "storage_dtype": "uint8",

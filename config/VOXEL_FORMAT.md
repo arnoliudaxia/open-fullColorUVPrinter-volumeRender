@@ -68,7 +68,8 @@ JSON 和 PNG 都会记录每种源 RGBA、目标参考 RGBA、材料名称与索
     "white": 0,
     "yellow": 1,
     "blue": 2,
-    "red": 3
+    "red": 3,
+    "black": 4
   },
   "bits_per_index": 4
 }
@@ -80,6 +81,9 @@ JSON 和 PNG 都会记录每种源 RGBA、目标参考 RGBA、材料名称与索
 - `1` 表示 `yellow`，使用 `config/Material/yellow.csv`。
 - `2` 表示 `blue`，使用 `config/Material/blue.csv`。
 - `3` 表示 `red`，使用 `config/Material/red.csv`。
+- `4` 表示 `black`，使用 `config/Material/black.csv`。这份光谱来自白底上多种黑墨层数的反射率拟合，标定层厚为 **14 µm**；拟合得到的 `albedo` 为 0。
+
+DIY 数据使用单独的 [`diy_material_index.json`](Material/diy_material_index.json)，其中黑色为索引 `6`，使用相同的 `black.csv`。目前的 8 通道 BMP 格式没有独立黑色通道，转换器不会把已有 CMY 体素重新解释成黑色。
 
 索引范围是 `0..15`，最多可表示 16 种材料。索引必须唯一，并从 0 开始连续排列。修改 JSON 中已有索引会改变旧 NPZ 的材料含义。
 

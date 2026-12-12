@@ -6,6 +6,7 @@
     "red": 2,
     "yellow": 3,
     "white": 4,
-    "transparent": 5
+    "transparent": 5,
+    "black": 6
   }
 }
