@@ -1,4 +1,4 @@
-# 前向渲染与占用体工具
+# 前向渲染
 
 请从仓库根目录运行下列命令。
 
@@ -150,7 +150,32 @@ uv run Render/render_voxel.py \
 | `bits_per_index` | 必须为 `4` |
 | `density` | 可选 float32 数组，形状为 `(Z, Y, X)`，范围 `[0, 1]`；用于缩放 `sigma_t` |
 
-可通过 `--material-map`、`--material-dir`、`--xy-dpi`、`--layer-thickness-um`、`--scene-units-per-mm` 和 `--max-depth` 覆盖材料、物理尺寸及路径深度设置。非等距切片可用 `--x-dpi`、`--y-dpi` 分别覆盖 XY DPI；若光谱 CSV 的标定层厚不同于体素层厚，可用 `--material-reference-layer-um` 单独指定。使用 `--hide-emitters` 可隐藏相机直接看到的环境光或面光源，但光源仍会继续照亮体素。
+### 材料映射与物理尺寸
+
+渲染时使用与生成 NPZ 时一致的材料映射。例如，索引 `0` 在[默认映射](../config/Material/material_index.json)中表示白色，在 [DIY 映射](../config/Material/diy_material_index.json)中表示空气。渲染 DIY 转换器生成的 NPZ 时，需指定 `--material-map config/Material/diy_material_index.json`。使用 `--material-dir` 可指定光谱 CSV 目录。
+
+详见 [DIY 打印机体素数据说明](diy-printer-voxel-data.md)和 [4 bit 材料索引体素格式](../config/VOXEL_FORMAT.md)。
+
+| 参数 | 默认值 | 含义 |
+| --- | --- | --- |
+| `--xy-dpi` | 300 | X、Y 方向共用的打印分辨率 |
+| `--x-dpi` | 继承 `--xy-dpi` | 单独指定 X 方向分辨率 |
+| `--y-dpi` | 继承 `--xy-dpi` | 单独指定 Y 方向分辨率 |
+| `--layer-thickness-um` | 14 | 实际几何层厚（µm） |
+| `--material-reference-layer-um` | 继承实际层厚 | 材料光谱标定层厚（µm） |
+| `--scene-units-per-mm` | 1.0 | 每毫米对应的场景单位数 |
+
+对于形状为 `(Z, Y, X)` 的体素数组，三个方向的物理尺寸（mm）为：
+
+```text
+Lx = X × 25.4 / DPIx
+Ly = Y × 25.4 / DPIy
+Lz = Z × layer_thickness_um / 1000
+```
+
+材料标定层厚用于换算消光系数，不改变几何尺寸。例如，实际层厚为 22 µm、光谱按 14 µm 标定时，使用 `--layer-thickness-um 22 --material-reference-layer-um 14`。
+
+可用 `--max-depth` 设置路径深度。使用 `--hide-emitters` 可隐藏相机直接看到的环境光或面光源，但光源仍会继续照亮体素。
 
 ### 自动或手动选择 GPU
 
@@ -179,37 +204,3 @@ uv run Render/render_voxel.py --gpus 0 1 \
 单视角时这些文件直接写入 `--output-dir`。batch 多视角时，每个视角写入独立子目录，渲染结束后按 `--scene-config` 的传入顺序生成带视角标签的 `--output-dir/contact_sheet.png`，并在 `--output-dir/run_metadata.json` 保存整批视角的汇总信息。
 
 结束时会打印总墙钟耗时（秒），与 `run_metadata.json` 的 `elapsed_seconds` 对应。它包含 CUDA 初始化、渲染、波段合并、结果写盘及多视角拼图，不是各 GPU 耗时之和。
-
-## 从封闭网格生成 occupancy
-
-`Optimizer/build_mesh_occupancy.py` 从场景 JSON 指定的封闭 OBJ 或 GLB 网格生成打印分辨率的初始占用体。内部区域通过沿体素 Z 轴的 even-odd 三角网格射线判定得到，而不是使用凸包近似。
-
-示例：
-
-```bash
-uv run Optimizer/build_mesh_occupancy.py \
-  --scene-config examples/fall-guys-trice-skin/trice_scene.json \
-  --output outputs/initial_occupancy.npz \
-  --bbox-longest-edge-cm 5.0 \
-  --xy-dpi 300 \
-  --layer-thickness-um 14 \
-  --active-shell-depth-mm 0.8
-```
-
-主要参数：
-
-- `--bbox-longest-edge-cm`：网格最长边对应的实际厘米数；
-- `--xy-dpi`：XY 打印分辨率；
-- `--layer-thickness-um`：Z 方向层厚；
-- `--active-shell-depth-mm`：可选；传入时限制后续优化使用的内部表面壳层深度，省略时所有占据体素均为 active；
-- `--occupancy-min`、`--occupancy-max`：网格外部和内部的占用值，默认分别为 `0` 和 `1`。
-
-输出 NPZ 包含：
-
-- `occupancy`：形状为 `(Z, Y, X)` 的 float32 占用体；
-- `active_shell_mask`：后续优化使用的布尔 active 掩码；省略壳层深度时等于全部占据区域；
-- `surface_distance_mm`：与 `occupancy` 同为 `(Z, Y, X)` 的 float32 数组，记录每个占据体素中心到最近外部体素中心的各向异性欧氏距离（毫米），外部体素为 `0`；
-- `shape_zyx`、体素间距、物理尺寸、场景尺寸、网格方向和中心；
-- `initialization_json`：生成方式和参数记录。
-
-occupancy 表示几何占用情况，不是 `render_voxel.py` 所需的材料索引 NPZ。由占用体求解材料分配的优化程序不在本仓库中。

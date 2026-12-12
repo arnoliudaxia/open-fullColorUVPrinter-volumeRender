@@ -8,10 +8,8 @@ dependencies = [
     "colour-science>=0.4.6",
     "drjit",
     "mitsuba>=3.9.0",
-    "numba",
     "numpy",
     "pillow",
-    "scipy",
     "trimesh",
 ]
 

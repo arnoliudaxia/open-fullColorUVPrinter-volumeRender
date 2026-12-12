@@ -2,11 +2,22 @@
 
 将材料索引体素渲染成全彩 UV 打印件的预览。渲染器读取 4 bit 材料索引和各材料的光谱数据，用 Mitsuba 逐波段计算光在体积中的传播，再将 31 个波段转换为 sRGB。
 
-本仓库也提供 OBJ/GLB 表面渲染（颜色与轮廓参考）。`Optimizer/` 目前仅提供几何占用体生成，**不包含**逆向材料优化器。本仓库也不提供 J55 切片导出或 GCVF 打包。
+本仓库也提供 OBJ/GLB 表面渲染（颜色与轮廓参考）。本仓库不提供逆向材料优化、 J55 切片导出或 GCVF 打包。
+
+## 工作流
+
+```text
+BMP 掩码 ZIP ─┐
+              ├─→ 4 bit 材料索引 NPZ ─┐
+PNG 颜色切片 ─┘                       ├─→ 光谱体渲染 ─→ sRGB 预览
+材料索引映射 + 材料光谱 CSV ──────────┘
+
+OBJ / GLB ─→ 表面渲染 ─→ RGB + 轮廓 mask
+```
 
 ## 快速开始
 
-环境：Linux x86-64、[uv](https://docs.astral.sh/uv/)、支持 CUDA 的 NVIDIA GPU 和驱动。项目使用 Python 3.13，由 uv 管理。Mitsuba 渲染入口目前固定使用 CUDA；PNG 转换和占用体生成可在 CPU 上运行。
+环境：Linux x86-64、[uv](https://docs.astral.sh/uv/)、支持 CUDA 的 NVIDIA GPU 和驱动。项目使用 Python 3.13，由 uv 管理。Mitsuba 渲染入口目前固定使用 CUDA；PNG 和 BMP 切片转换可在 CPU 上运行。
 
 在仓库根目录执行：
 
@@ -23,6 +34,11 @@ uv run Render/render_mesh.py --width 128 --height 128 --spp 16
 uv run python -m unittest discover -s tests -v
 ```
 
+## 使用自己的体素数据
+
+- **材料映射**：渲染时要使用与生成 NPZ 时相同的映射。例如，白色在[默认映射](config/Material/material_index.json)中的索引为 `0`，在 [DIY 映射](config/Material/diy_material_index.json)中的索引为 `4`。渲染 DIY 转换器生成的 NPZ 时，请指定 `--material-map config/Material/diy_material_index.json`。
+- **多视角预览**：给 `Render/render_voxel.py` 传入多个场景配置后，渲染器会按输入顺序将各视角的 RGB 图像拼成带标签的 `<输出目录>/contact_sheet.png`。详见[渲染命令](docs/rendering.md)。
+
 ## 目录与脚本
 
 `[入口]` 可直接运行，`[模块]` 由其他脚本导入，`[测试]` 由 `unittest` 运行。目录树省略部分样例文件。
@@ -30,35 +46,33 @@ uv run python -m unittest discover -s tests -v
 ```text
 .
 ├── Render/
-│   ├── scene_layout.py                [模块] 读取并校验体素场景 JSON，处理相机、体积变换和光源配置。
-│   ├── render_voxel.py                [入口] 默认用全部可见 GPU 渲染 31 个波段；支持手动选卡和多视角批处理，输出光谱和 sRGB 图像。
-│   ├── _voxel_renderer.py            [模块] 读取材料索引与光谱、构建 Mitsuba 场景、渲染并导出结果。
-│   └── render_mesh.py                 [入口] 渲染 OBJ 纹理、顶点色或 GLB；默认直接输出底色，也可启用光照，并生成抗锯齿轮廓 mask。
-├── Optimizer/
-│   └── build_mesh_occupancy.py        [入口] 对封闭 OBJ/GLB 做射线奇偶判定，生成打印分辨率的占用体，可附带表面壳层掩码。
+│   ├── scene_layout.py                    [模块] 读取并校验体素场景 JSON，处理相机、体积变换和光源配置。
+│   ├── render_voxel.py                    [入口] 默认用全部可见 GPU 渲染 31 个波段；支持手动选卡和多视角批处理，输出光谱和 sRGB 图像。
+│   ├── _voxel_renderer.py                 [模块] 读取材料索引与光谱、构建 Mitsuba 场景、渲染并导出结果。
+│   └── render_mesh.py                     [入口] 渲染 OBJ 纹理、顶点色或 GLB；默认直接输出底色，也可启用光照，并生成抗锯齿轮廓 mask。
 ├── utility/
-│   ├── bmp_zip_to_render_voxel.py     [入口] 读取逐层 BMP 掩码 ZIP，忽略支撑，用共享 DIY 映射输出材料索引 NPZ 和元数据。
-│   ├── pngs_to_render_voxel.py        [入口] 将材料色 PNG 切片映射并打包为 4 bit 材料索引 NPZ，同时输出颜色映射报告。
-│   └── color.py                      [模块] 按 D65/CIE 将光谱辐射度转换为 XYZ，再转换为 sRGB。
+│   ├── bmp_zip_to_render_voxel.py         [入口] 读取逐层 BMP 掩码 ZIP，忽略支撑，用共享 DIY 映射输出材料索引 NPZ 和元数据。
+│   ├── pngs_to_render_voxel.py            [入口] 将材料色 PNG 切片映射并打包为 4 bit 材料索引 NPZ，同时输出颜色映射报告。
+│   ├── contact_sheet.py                   [模块] 按输入顺序拼接多视角预览，保留图像宽高比并标注视角。
+│   └── color.py                           [模块] 按 D65/CIE 将光谱辐射度转换为 XYZ，再转换为 sRGB。
 ├── config/
-│   ├── Material/                     材料索引映射及各材料的光谱 CSV。
-│   └── Scene/                        体素场景布局配置。
-├── Data/DIY-CMY渐变三棱锥/             DIY 打印机逐层 BMP 材料掩码 ZIP 样例。
+│   ├── Material/                          材料索引映射及各材料的光谱 CSV。
+│   └── Scene/                             体素场景布局配置。
+├── Data/                                  本地数据目录，不随仓库分发；DIY 三棱锥样例需自行准备。
 ├── examples/
-│   ├── ColorWheelSaturated/          默认网格渲染样例：OBJ、贴图和场景 JSON。
-│   ├── Part0OnWhiteNoBlack/          默认体素渲染样例：材料索引 NPZ 和场景 JSON。
-│   └── fall-guys-trice-skin/          多视角网格渲染和封闭网格占用体生成样例。
+│   ├── ColorWheelSaturated/               默认网格渲染样例：OBJ、贴图和场景 JSON。
+│   ├── Part0OnWhiteNoBlack/               默认体素渲染样例：材料索引 NPZ 和场景 JSON。
+│   └── fall-guys-trice-skin/              多视角网格渲染样例。
 ├── tests/
-│   ├── test_bmp_zip_to_render_voxel.py [测试] 验证 BMP 层序、掩码极性、材料合并、打包和重叠报错。
-│   ├── test_render_voxel_gpu_dispatch.py [测试] 验证 GPU 选择、1–4 卡波段划分和光谱合并。
-│   └── test_render_mesh.py            [测试] 验证无光照底色、纹理与顶点色、轮廓以及光照模式。
-└── docs/                             命令示例、输入输出格式说明。
+│   ├── test_bmp_zip_to_render_voxel.py    [测试] 验证 BMP 层序、掩码极性、材料合并、打包和重叠报错。
+│   ├── test_contact_sheet.py              [测试] 验证拼图顺序、宽高比和空白格。
+│   ├── test_render_voxel_gpu_dispatch.py  [测试] 验证 GPU 选择、1–4 卡波段划分和光谱合并。
+│   └── test_render_mesh.py                [测试] 验证无光照底色、纹理与顶点色、轮廓以及光照模式。
+└── docs/                                  命令示例、输入输出格式说明。
 ```
-
-占用体 NPZ 只描述几何，不能直接替代 `render_voxel.py` 所需的材料索引 NPZ。
 
 ## 文档
 
-- [渲染命令、输入输出与 occupancy 生成](docs/rendering.md)
+- [渲染命令与输入输出](docs/rendering.md)
 - [DIY 打印机体素数据说明与三棱锥样例](docs/diy-printer-voxel-data.md)
 - [4 bit 体素 NPZ 格式与 PNG 切片转换](config/VOXEL_FORMAT.md)

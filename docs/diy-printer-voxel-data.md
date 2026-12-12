@@ -9,14 +9,15 @@ DIY 打印机用逐层的 **材料掩码** 描述体素：每层有 8 张 BMP，
 - 黑像素表示该通道喷印材料，白像素表示该通道未激活。所有通道均未激活的位置为空气（零消光）；透明材料与空气并不等同。
 - 转为 `(Z, Y, X)` 体素数组时，第 1 层对应 `z=0`，BMP 底行对应 `y=0`。
 
-| BMP | 材料 | 使用的光谱文件 |
-| --- | --- | --- |
-| `1.bmp` | 青 C | `blue.csv`（历史命名） |
-| `2.bmp` | 品红 M | `red.csv`（历史命名） |
-| `3.bmp` | 支撑 | 始终忽略；只有支撑的位置转为空气 |
-| `4.bmp` | 黄 Y | `yellow.csv` |
-| `5.bmp` / `6.bmp` | 透明 | `transparent.csv`（激活时需自备） |
-| `7.bmp` / `8.bmp` | 白 | `white.csv` |
+| BMP | 材料 | DIY 索引 | 使用的光谱文件 |
+| --- | --- | ---: | --- |
+| 无材料通道激活 | 空气 | 0 | 无 |
+| `1.bmp` | 青 C | 1 | `blue.csv`（历史命名） |
+| `2.bmp` | 品红 M | 2 | `red.csv`（历史命名） |
+| `3.bmp` | 支撑 | — | 始终忽略；只有支撑的位置转为空气 |
+| `4.bmp` | 黄 Y | 3 | `yellow.csv` |
+| `5.bmp` / `6.bmp` | 透明 | 5 | `transparent.csv`（激活时需自备） |
+| `7.bmp` / `8.bmp` | 白 | 4 | `white.csv` |
 
 忽略支撑后，同种材料的两个通道取并集；不同材料若占据同一像素，转换器会报错。所有 DIY 数据使用固定的 [材料索引映射](../config/Material/diy_material_index.json)，转换只输出 `voxels.npz` 和 `conversion_metadata.json`，不再为每份数据生成映射。渲染只加载实际出现的材料光谱；仅当存在透明体素时才需要 `transparent.csv`。NPZ 打包规则见 [4 bit 材料索引体素格式](../config/VOXEL_FORMAT.md)。旧 NPZ 若由旧版转换器生成，请先确认旧映射中的已用编号与共享映射一致，否则重新转换。
 
@@ -24,7 +25,7 @@ DIY 打印机用逐层的 **材料掩码** 描述体素：每层有 8 张 BMP，
 
 原始 ZIP 为 `CMY渐变三棱锥-500层-30mm-1mm彩壳-无支撑.zip`。数据尺寸为 `(Z, Y, X) = (500, 709, 1511)`，X/Y 为 **1200/600 DPI**，实际层厚 **22 µm**，500 层共 **11 mm**。本样例仅激活 C、M、Y、白，不需要支撑或透明材料的光谱。共享光谱曲线在 [`config/Material/`](../config/Material/)；其消光量以 **14 µm** 标定，因此渲染时分别指定几何层厚 `22` 和材料标定层厚 `14`。
 
-样例输入、场景和本地结果统一放在 [`Data/DIY-CMY渐变三棱锥/`](../Data/DIY-CMY渐变三棱锥/)：
+样例输入、场景和本地结果统一放在本地目录 `Data/DIY-CMY渐变三棱锥/`：
 
 ```text
 Data/DIY-CMY渐变三棱锥/
@@ -34,7 +35,7 @@ Data/DIY-CMY渐变三棱锥/
 │   └── faces/                         底面和三个侧面的正视相机
 ├── voxel/                             转换后的 NPZ 和元数据
 └── renders/
-    ├── oblique/                       斜视渲染：rgb.png、EXR、光谱数据及元数据
+    ├── mainShot/                      斜视渲染：rgb.png、EXR、光谱数据及元数据
     ├── faces/                         四面正视渲染与 contact_sheet.png
     └── experiments/                   历史预览、试渲染、单卡基准及旧输出
 ```
