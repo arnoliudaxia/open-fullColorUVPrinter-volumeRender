@@ -120,7 +120,7 @@ uv run utility/view_voxel.py \
 2. 选择目标画幅，使用六个轴向按钮、居中适配、水平视场角和画面旋转调整构图。切换画幅会自动重新适配。
 3. 下载 JSON，放在例如 `outputs/camera.json`；然后用 `uv run Render/render_voxel.py --scene-config outputs/camera.json --width 512 --height 512` 渲染该样例。画幅不写入 JSON，需用相应的宽高比。自有数据还需传入与预览一致的 NPZ、映射、DPI 和层厚。
 
-预览只从非空气、非零密度的体素提取近似表面，不模拟颜色、透光或光照。若材料表没有空气且未提供密度，整个体积可能显示为实心长方体。细小结构可能在采样中丢失，可将 `--resolution` 从默认 192 提高至 256 或 384。此参数只影响预览网格，不影响最终渲染。
+预览只从非空气体素提取近似表面，不模拟颜色、透光或光照。若材料表没有空气，整个体积可能显示为实心长方体。细小结构可能在采样中丢失，可将 `--resolution` 从默认 192 提高至 256 或 384。此参数只影响预览网格，不影响最终渲染。
 
 ## 光谱体素渲染
 
@@ -167,7 +167,6 @@ uv run Render/render_voxel.py \
 | `material_indices_packed` | `uint8`，形状为 `(Z, Y, ceil(X/2))`，沿 X 轴每字节打包两个 4 bit 材料索引 |
 | `shape_zyx` | 原始体素形状 `(Z, Y, X)` |
 | `bits_per_index` | 必须为 `4` |
-| `density` | 可选 float32 数组，形状为 `(Z, Y, X)`，范围 `[0, 1]`；用于缩放 `sigma_t` |
 
 ### 材料映射与物理尺寸
 

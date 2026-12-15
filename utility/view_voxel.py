@@ -35,8 +35,6 @@ def sample_grid(archive, mapping, pitch, resolution):
         raise ValueError(f'Material indices {missing} missing from --material-map')
     # Some maps have no air: index zero can be solid white.
     solid = indices != mapping.get('air', -1)
-    if 'density' in archive.files:
-        solid &= archive['density'][np.ix_(z, y, x)] > 0
     if not solid.any():
         raise ValueError('Empty preview; check material map or increase --resolution')
     return solid, extent

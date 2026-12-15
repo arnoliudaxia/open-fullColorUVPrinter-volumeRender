@@ -103,12 +103,11 @@ class Material:
 
 
 class PackedMaterialGrid:
-    """GPU-resident material indices and optional per-voxel density."""
+    """GPU-resident packed material indices."""
 
     def __init__(
         self,
         packed: np.ndarray,
-        density: np.ndarray,
         shape_zyx: tuple[int, int, int],
         to_world: mi.ScalarTransform4f,
         bounding_box_min_xyz: tuple[float, float, float],
@@ -124,16 +123,8 @@ class PackedMaterialGrid:
             )
 
         self.data = mi.UInt8(np.ascontiguousarray(packed).ravel())
-        if density.shape != shape_zyx or density.dtype != np.float32:
-            raise ValueError(
-                f"density grid must be float32 with shape {shape_zyx}, "
-                f"got {density.dtype} {density.shape}"
-            )
-        self.density_data = mi.Float(np.ascontiguousarray(density).ravel())
         dr.eval(self.data)
-        dr.eval(self.density_data)
         dr.make_opaque(self.data)
-        dr.make_opaque(self.density_data)
         self.to_world = to_world
         inverse = np.asarray(to_world.inverse().matrix, dtype=np.float64)
         self.to_local_rows = tuple(
@@ -181,15 +172,6 @@ class PackedMaterialGrid:
         )
         return (packed_value >> ((ix & 1) * 4)) & 0x0F
 
-    def density(
-        self,
-        point: mi.Point3f,
-        active: mi.Bool | bool = True,
-    ) -> mi.Float:
-        ix, iy, iz = self.voxel_coordinates(point, active)
-        offset = (iz * self.ny + iy) * self.nx + ix
-        return dr.gather(mi.Float, self.density_data, offset, active)
-
 
 class IndexedScalarVolume(mi.Volume):
     """Map packed material indices to one scalar value at a fixed wavelength."""
@@ -200,7 +182,6 @@ class IndexedScalarVolume(mi.Volume):
         values_by_index: np.ndarray,
         maximum: float,
         name: str,
-        multiply_density: bool = False,
     ) -> None:
         properties = mi.Properties()
         properties["to_world"] = grid.to_world
@@ -214,7 +195,6 @@ class IndexedScalarVolume(mi.Volume):
         dr.make_opaque(self.values)
         self.maximum = float(maximum)
         self.name = name
-        self.multiply_density = multiply_density
 
     def eval(
         self,
@@ -222,10 +202,7 @@ class IndexedScalarVolume(mi.Volume):
         active: mi.Bool | bool = True,
     ) -> mi.Spectrum:
         index = self.grid.lookup(interaction.p, active)
-        value = dr.gather(mi.Float, self.values, index, active)
-        if self.multiply_density:
-            value *= self.grid.density(interaction.p, active)
-        return value
+        return dr.gather(mi.Float, self.values, index, active)
 
     def max(self) -> float:
         return self.maximum
@@ -415,7 +392,7 @@ def load_materials(
 def load_packed_voxels(
     path: Path,
     valid_indices: set[int],
-) -> tuple[np.ndarray, np.ndarray, tuple[int, int, int], bool, set[int]]:
+) -> tuple[np.ndarray, tuple[int, int, int], set[int]]:
     with np.load(path, allow_pickle=False) as archive:
         required = {
             "material_indices_packed",
@@ -428,12 +405,6 @@ def load_packed_voxels(
         packed = np.ascontiguousarray(archive["material_indices_packed"])
         shape = tuple(int(value) for value in archive["shape_zyx"])
         bits = int(archive["bits_per_index"])
-        has_density = "density" in archive.files
-        density = (
-            np.asarray(archive["density"], dtype=np.float32)
-            if has_density
-            else np.ones(shape, dtype=np.float32)
-        )
     if bits != 4:
         raise ValueError(f"{path} uses {bits} bits per material index")
     if len(shape) != 3 or any(size <= 0 for size in shape):
@@ -456,17 +427,12 @@ def load_packed_voxels(
         )
     if nx % 2 and np.any((packed[:, :, -1] >> 4) != 0):
         raise ValueError("odd-width packed volume has non-zero padding")
-    if density.shape != shape or not np.all(np.isfinite(density)):
-        raise ValueError(f"{path} has invalid density shape or non-finite values")
-    if np.any((density < 0.0) | (density > 1.0)):
-        raise ValueError(f"{path} density must be in [0, 1]")
-    return packed, np.ascontiguousarray(density), shape, has_density, observed
+    return packed, shape, observed
 
 
 def prepare_geometry(
     args: argparse.Namespace,
     packed: np.ndarray,
-    density: np.ndarray,
     shape_zyx: tuple[int, int, int],
     layout,
 ) -> tuple[
@@ -522,7 +488,6 @@ def prepare_geometry(
     )
     grid = PackedMaterialGrid(
         packed,
-        density,
         shape_zyx,
         unit_volume_to_world,
         tuple(float(value) for value in box_min),
@@ -549,9 +514,6 @@ def prepare_geometry(
         "material_reference_layer_um": args.material_reference_layer_um,
         "material_reference_layer_scene_units": material_layer_scene,
         "volume_boundary_bsdf": "null",
-        "density_min": float(density.min()),
-        "density_max": float(density.max()),
-        "density_mean": float(density.mean()),
     }
     return grid, boundary_to_world, material_layer_scene, metadata
 
@@ -684,7 +646,6 @@ def build_band_scene(
         sigma_t,
         float(sigma_t.max()),
         f"sigma_t_band_{band_index:02d}",
-        multiply_density=True,
     )
     albedo_volume = IndexedScalarVolume(
         grid,
@@ -892,16 +853,16 @@ def render_spectrum(
     layout = layouts[0]
 
     material_map = load_material_map(args.material_map)
-    packed, density, shape_zyx, has_density, observed = load_packed_voxels(
+    packed, shape_zyx, observed = load_packed_voxels(
         args.voxel_npz, set(material_map.values())
     )
     materials = load_materials(
         args.material_dir, {name: index for name, index in material_map.items() if index in observed}
     )
     grid, boundary_to_world, layer_scene, geometry = prepare_geometry(
-        args, packed, density, shape_zyx, layout
+        args, packed, shape_zyx, layout
     )
-    del packed, density
+    del packed
 
     largest_extent = float(geometry["largest_extent_scene_units"])
     sensor, cameras = make_sensor(args, layouts, largest_extent)
@@ -923,7 +884,6 @@ def render_spectrum(
         "cameras": cameras,
         "sensor_type": sensor_type,
         "geometry": geometry,
-        "has_density": has_density,
         "wavelengths": materials[0].wavelengths_nm,
         "reference_white": D65_BAND_AVERAGES * float(layout.environment_d65_scale),
         "bands": band_records,
@@ -1012,7 +972,6 @@ def write_render_results(
         "phase_function": "hg",
         "g": HG_G,
         "geometry": run["geometry"],
-        "voxel_density_applied_to_sigma_t": run["has_density"],
         "camera": cameras[0],
         "cameras": cameras,
         "views": view_outputs,
