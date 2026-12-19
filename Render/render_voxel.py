@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render forward spectra across visible CUDA devices and merge the bands."""
+"""Render voxel spectra across visible CUDA devices and merge the bands."""
 from __future__ import annotations
 
 import argparse

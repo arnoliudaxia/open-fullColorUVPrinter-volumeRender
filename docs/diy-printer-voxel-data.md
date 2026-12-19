@@ -58,7 +58,7 @@ uv run Render/render_voxel.py \
   --scene-config "$case_dir/scenes/oblique.json" \
   --x-dpi 1200 --y-dpi 600 --layer-thickness-um 22 \
   --material-reference-layer-um 14 \
-  --width 1024 --height 1024 --spp 256 --hide-emitters \
+  --width 1024 --height 1024 --spp 256 \
   --output-dir "$case_dir/renders/mainShot"
 ```
 
@@ -94,7 +94,7 @@ uv run Render/render_voxel.py \
   --scene-config "$case_dir/scenes/faces/side_pos_x.json" \
   --x-dpi 1200 --y-dpi 600 --layer-thickness-um 22 \
   --material-reference-layer-um 14 \
-  --width 1024 --height 1024 --spp 256 --hide-emitters \
+  --width 1024 --height 1024 --spp 256 \
   --output-dir "$case_dir/renders/faces"
 ```
 

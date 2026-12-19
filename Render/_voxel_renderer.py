@@ -35,8 +35,8 @@ from Render.checkpoints import (  # noqa: E402
 from Render.metering import meter_light  # noqa: E402
 from Render.volume_paths import trace_band  # noqa: E402
 from Render.scene_layout import (  # noqa: E402
-    euler_rotation_matrix_xyz,
     load_scene_layout,
+    resolve_lighting,
     with_camera_light,
 )
 
@@ -107,7 +107,6 @@ class Material:
     albedo: np.ndarray
 
 
-
 class PackedMaterialGrid:
     """GPU-resident packed material indices."""
 
@@ -116,8 +115,6 @@ class PackedMaterialGrid:
         packed: np.ndarray,
         shape_zyx: tuple[int, int, int],
         to_world: mi.ScalarTransform4f,
-        bounding_box_min_xyz: tuple[float, float, float],
-        bounding_box_max_xyz: tuple[float, float, float],
     ) -> None:
         self.nz, self.ny, self.nx = shape_zyx
         self.packed_x = (self.nx + 1) // 2
@@ -132,36 +129,6 @@ class PackedMaterialGrid:
         dr.eval(self.data)
         dr.make_opaque(self.data)
         self.to_world = to_world
-        inverse = np.asarray(to_world.inverse().matrix, dtype=np.float64)
-        self.to_local_rows = tuple(
-            tuple(float(value) for value in inverse[row, :4]) for row in range(3)
-        )
-        self.bounding_box = mi.ScalarBoundingBox3f(
-            mi.ScalarPoint3f(bounding_box_min_xyz),
-            mi.ScalarPoint3f(bounding_box_max_xyz),
-        )
-
-    def voxel_coordinates(
-        self,
-        point: mi.Point3f,
-        active: mi.Bool | bool = True,
-    ) -> tuple[mi.UInt32, mi.UInt32, mi.UInt32]:
-        row_x, row_y, row_z = self.to_local_rows
-        local = mi.Point3f(
-            row_x[0] * point.x
-            + row_x[1] * point.y
-            + row_x[2] * point.z
-            + row_x[3],
-            row_y[0] * point.x
-            + row_y[1] * point.y
-            + row_y[2] * point.z
-            + row_y[3],
-            row_z[0] * point.x
-            + row_z[1] * point.y
-            + row_z[2] * point.z
-            + row_z[3],
-        )
-        return self.local_voxel_coordinates(local)
 
     def local_voxel_coordinates(
         self, local: mi.Point3f,
@@ -171,13 +138,6 @@ class PackedMaterialGrid:
         iz = mi.UInt32(dr.clip(dr.floor(local.z * self.nz), 0, self.nz - 1))
         return ix, iy, iz
 
-    def lookup(
-        self,
-        point: mi.Point3f,
-        active: mi.Bool | bool = True,
-    ) -> mi.UInt32:
-        return self.lookup_indices(*self.voxel_coordinates(point, active), active)
-
     def lookup_indices(
         self, ix: mi.UInt32, iy: mi.UInt32, iz: mi.UInt32, active: mi.Bool | bool,
     ) -> mi.UInt32:
@@ -186,53 +146,6 @@ class PackedMaterialGrid:
             dr.gather(mi.UInt8, self.data, offset, active)
         )
         return (packed_value >> ((ix & 1) * 4)) & 0x0F
-
-
-class IndexedScalarVolume(mi.Volume):
-    """Map packed material indices to one scalar value at a fixed wavelength."""
-
-    def __init__(
-        self,
-        grid: PackedMaterialGrid,
-        values_by_index: np.ndarray,
-        maximum: float,
-        name: str,
-    ) -> None:
-        properties = mi.Properties()
-        properties["to_world"] = grid.to_world
-        super().__init__(properties)
-        values = np.asarray(values_by_index, dtype=np.float32)
-        if values.ndim != 1 or values.size == 0:
-            raise ValueError("values_by_index must be a non-empty vector")
-        self.grid = grid
-        self.values = mi.Float(values)
-        dr.eval(self.values)
-        dr.make_opaque(self.values)
-        self.maximum = float(maximum)
-        self.name = name
-
-    def eval(
-        self,
-        interaction: mi.Interaction3f,
-        active: mi.Bool | bool = True,
-    ) -> mi.Spectrum:
-        index = self.grid.lookup(interaction.p, active)
-        return dr.gather(mi.Float, self.values, index, active)
-
-    def max(self) -> float:
-        return self.maximum
-
-    def bbox(self) -> mi.ScalarBoundingBox3f:
-        return self.grid.bounding_box
-
-    def resolution(self) -> mi.ScalarVector3i:
-        return mi.ScalarVector3i(self.grid.nx, self.grid.ny, self.grid.nz)
-
-    def channel_count(self) -> int:
-        return 0
-
-    def to_string(self) -> str:
-        return f"IndexedScalarVolume[{self.name}]"
 
 
 def parse_args(configure_parser=None) -> argparse.Namespace:
@@ -252,10 +165,14 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
             "camera lights follow each view individually."
         ),
     )
-    parser.add_argument(
-        "--camera-light", action="store_true",
-        help="Replace scene lighting with the default auto-metered camera light",
+    lights = parser.add_mutually_exclusive_group()
+    lights.add_argument(
+        "--light", choices=("environment", "area"),
+        help="Use the scene lighting unless overridden: environment traces from the camera, area from the light",
     )
+    # Accept older lighting-only commands without exposing duplicate controls.
+    lights.add_argument("--camera-light", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--hide-emitters", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument(
         "--no-auto-meter", action="store_true",
         help="Use the configured light scale without per-view metering",
@@ -295,23 +212,7 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         "--spp-checkpoints", type=int, nargs="+", metavar="N",
         help="Optional cumulative SPP levels (1..--spp); save only linear RGB EXR at intermediate levels",
     )
-    parser.add_argument(
-        "--integrator", choices=("prbvolpath", "forward", "backward"), default="prbvolpath",
-        help="Mitsuba PRBVolPath (default), or custom light (forward) / camera (backward) paths",
-    )
     parser.add_argument("--max-depth", type=int, default=12)
-    parser.add_argument(
-        "--boundary-ior", type=float,
-        help="Smooth dielectric on the entire voxel box, e.g. 1.5 (outside IOR 1; default: null)",
-    )
-    parser.add_argument(
-        "--hide-emitters",
-        action="store_true",
-        help=(
-            "Hide emitters from directly visible camera rays while retaining "
-            "their illumination of the voxel volume."
-        ),
-    )
     if configure_parser is not None:
         configure_parser(parser)
     args = parser.parse_args()
@@ -347,12 +248,6 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
     invalid = [name for name, value in positive.items() if not math.isfinite(value) or value <= 0]
     if invalid:
         parser.error(f"these arguments must be positive: {', '.join(invalid)}")
-    if args.boundary_ior is not None and (
-        not math.isfinite(args.boundary_ior) or args.boundary_ior <= 1.0
-    ):
-        parser.error("--boundary-ior must be finite and greater than 1")
-    if args.integrator != "prbvolpath" and (args.boundary_ior is not None or not args.hide_emitters):
-        parser.error(f"{args.integrator} requires --hide-emitters and a null boundary (omit --boundary-ior)")
     if args.seed < 0:
         parser.error("--seed must be non-negative")
     try:
@@ -472,24 +367,12 @@ def load_packed_voxels(
     return packed, shape, observed
 
 
-def boundary_bsdf(ior: float | None) -> dict:
-    """The box separates the bulk medium from air, not individual voxel pairs."""
-    if ior is None:
-        return {"type": "null"}
-    return {"type": "dielectric", "int_ior": ior, "ext_ior": 1.0}
-
-
 def prepare_geometry(
     args: argparse.Namespace,
     packed: np.ndarray,
     shape_zyx: tuple[int, int, int],
     layout,
-) -> tuple[
-    PackedMaterialGrid,
-    mi.ScalarTransform4f,
-    float,
-    dict[str, object],
-]:
+) -> tuple[PackedMaterialGrid, float, dict[str, object]]:
     nz, ny, nx = shape_zyx
     x_pitch_mm = 25.4 / args.x_dpi
     y_pitch_mm = 25.4 / args.y_dpi
@@ -499,25 +382,6 @@ def prepare_geometry(
     largest_extent = float(extent_xyz.max())
     center = np.asarray(layout.volume_center, dtype=np.float64) * largest_extent
     rotation_degrees = layout.volume_rotation_degrees_xyz
-    rotation_matrix = np.asarray(
-        euler_rotation_matrix_xyz(rotation_degrees),
-        dtype=np.float64,
-    )
-    local_corners = (
-        np.asarray(
-            [
-                [sx, sy, sz]
-                for sx in (-0.5, 0.5)
-                for sy in (-0.5, 0.5)
-                for sz in (-0.5, 0.5)
-            ]
-        )
-        * extent_xyz
-    )
-    world_corners = local_corners @ rotation_matrix.T + center
-    box_min = world_corners.min(axis=0)
-    box_max = world_corners.max(axis=0)
-
     transform = mi.ScalarTransform4f
     rotation = (
         transform().rotate([0, 0, 1], rotation_degrees[2])
@@ -530,18 +394,7 @@ def prepare_geometry(
         @ transform().scale(extent_xyz.tolist())
         @ transform().translate([-0.5, -0.5, -0.5])
     )
-    boundary_to_world = (
-        transform().translate(center.tolist())
-        @ rotation
-        @ transform().scale((0.5 * extent_xyz).tolist())
-    )
-    grid = PackedMaterialGrid(
-        packed,
-        shape_zyx,
-        unit_volume_to_world,
-        tuple(float(value) for value in box_min),
-        tuple(float(value) for value in box_max),
-    )
+    grid = PackedMaterialGrid(packed, shape_zyx, unit_volume_to_world)
     layer_scene = z_pitch_mm * args.scene_units_per_mm
     material_layer_scene = args.material_reference_layer_um / 1000.0 * args.scene_units_per_mm
     metadata = {
@@ -562,10 +415,10 @@ def prepare_geometry(
         "layer_thickness_scene_units": layer_scene,
         "material_reference_layer_um": args.material_reference_layer_um,
         "material_reference_layer_scene_units": material_layer_scene,
-        "volume_boundary_bsdf": boundary_bsdf(args.boundary_ior)["type"],
-        "volume_boundary_ior": args.boundary_ior,
+        "volume_boundary_bsdf": "null",
+        "volume_boundary_ior": None,
     }
-    return grid, boundary_to_world, material_layer_scene, metadata
+    return grid, material_layer_scene, metadata
 
 
 def validate_batch_layouts(layouts: list, paths: list[Path]) -> None:
@@ -628,8 +481,6 @@ def perspective_description(
             ).tolist(),
             up=list(layout.camera_up),
         ),
-        # BatchSensor overrides these, but specifying them prevents each child
-        # from constructing a default RGB film in the monochrome variant.
         "sampler": {"type": SAMPLER_TYPE},
         "film": film_description(args, args.width),
     }
@@ -647,133 +498,17 @@ def film_description(args: argparse.Namespace, width: int) -> dict[str, object]:
     }
 
 
-def make_sensor(
-    args: argparse.Namespace,
-    layouts: list,
-    largest_extent: float,
-) -> mi.Sensor:
-    if len(layouts) == 1:
-        description = perspective_description(
-            args, layouts[0], largest_extent
-        )
-    else:
-        description = {
-            "type": "batch",
-            "sampler": {"type": SAMPLER_TYPE},
-            # The batch sensor concatenates equal-width views horizontally.
-            "film": film_description(args, args.width * len(layouts)),
-        }
-        for view_index, layout in enumerate(layouts):
-            description[f"sensor_{view_index:03d}"] = perspective_description(
-                args, layout, largest_extent
-            )
-    return mi.load_dict(description)
-
-
-def build_band_scene(
-    args: argparse.Namespace,
-    grid: PackedMaterialGrid,
-    boundary_to_world: mi.ScalarTransform4f,
-    layer_scene: float,
-    materials: list[Material],
-    band_index: int,
-    environment_scale: float,
-    layout,
-    largest_extent: float,
-) -> mi.Scene:
-    # A shared mapping may have unused indices between materials in this volume.
-    sigma_t = np.zeros(materials[-1].index + 1, dtype=np.float32)
-    albedo = np.zeros_like(sigma_t)
-    for material in materials:
-        sigma_t[material.index] = material.sigma_t_per_layer[band_index] / layer_scene
-        albedo[material.index] = material.albedo[band_index]
-    sigma_volume = IndexedScalarVolume(
-        grid,
-        sigma_t,
-        float(sigma_t.max()),
-        f"sigma_t_band_{band_index:02d}",
-    )
-    albedo_volume = IndexedScalarVolume(
-        grid,
-        albedo,
-        1.0,
-        f"albedo_band_{band_index:02d}",
-    )
-    scene_dict = {
-            "type": "scene",
-            "integrator": {
-                "type": "prbvolpath",
-                "max_depth": args.max_depth,
-                "rr_depth": 5,
-                "hide_emitters": args.hide_emitters,
-            },
-            "environment": {
-                "type": "constant",
-                "radiance": float(
-                    D65_BAND_AVERAGES[band_index] * environment_scale
-                ),
-            },
-            "voxel_volume": {
-                "type": "cube",
-                "to_world": boundary_to_world,
-                "bsdf": boundary_bsdf(args.boundary_ior),
-                "interior": {
-                    "type": "heterogeneous",
-                    "sigma_t": sigma_volume,
-                    "albedo": albedo_volume,
-                    "phase": {"type": "hg", "g": HG_G},
-                },
-            },
-        }
-    if layout.area_light_position is not None:
-        light_size = np.asarray(layout.area_light_size, dtype=np.float64)
-        scene_dict["area_light"] = {
-            "type": "rectangle",
-            "to_world": (
-                mi.ScalarTransform4f().look_at(
-                    origin=(
-                        np.asarray(layout.area_light_position) * largest_extent
-                    ).tolist(),
-                    target=(
-                        np.asarray(layout.area_light_target) * largest_extent
-                    ).tolist(),
-                    up=list(layout.area_light_up),
-                )
-                @ mi.ScalarTransform4f().scale(
-                    [
-                        0.5 * light_size[0] * largest_extent,
-                        0.5 * light_size[1] * largest_extent,
-                        1.0,
-                    ]
-                )
-            ),
-            "emitter": {
-                "type": "area",
-                "radiance": float(
-                    D65_BAND_AVERAGES[band_index]
-                    * layout.area_light_d65_scale
-                ),
-            },
-        }
-    return mi.load_dict(scene_dict)
-
-
 def render_mono_bands(
     args: argparse.Namespace,
     grid: PackedMaterialGrid,
-    boundary_to_world: mi.ScalarTransform4f,
     layer_scene: float,
     materials: list[Material],
     layouts: list,
     largest_extent: float,
     band_indices: tuple[int, ...] | None = None,
 ) -> tuple[np.ndarray, list[dict[str, object]]]:
-    # A batch sensor can only see one shared scene. Moving the lamp requires
-    # distinct scenes, but all views can still share the GPU voxel grid.
     view_count = len(layouts)
-    separate = layouts[0].camera_light or args.integrator != "prbvolpath"
-    groups = [[layout] for layout in layouts] if separate else [layouts]
-    sensors = [make_sensor(args, group, largest_extent) for group in groups]
+    sensors = [mi.load_dict(perspective_description(args, layout, largest_extent)) for layout in layouts]
     wavelengths = materials[0].wavelengths_nm
     if band_indices is None:
         band_indices = tuple(range(len(wavelengths)))
@@ -786,31 +521,15 @@ def render_mono_bands(
     for slot, band_index in enumerate(band_indices):
         wavelength = wavelengths[band_index]
         band_started = time.perf_counter()
-        for start, (group, sensor) in enumerate(zip(groups, sensors, strict=True)):
-            layout = group[0]
-            if args.integrator != "prbvolpath":
-                array = trace_band(
-                    args, grid, layer_scene, materials, band_index, layout, sensor,
-                    largest_extent, float(D65_BAND_AVERAGES[band_index]), HG_G,
-                )
-            else:
-                scene = build_band_scene(
-                    args, grid, boundary_to_world, layer_scene, materials,
-                    band_index, layout.environment_d65_scale, layout, largest_extent,
-                )
-                image = mi.render(scene, sensor=sensor, spp=args.spp, seed=args.seed)
-                dr.eval(image)
-                array = np.asarray(image, dtype=np.float32)
-                del image, scene
-            if array.ndim == 3 and array.shape[-1] == 1:
-                array = array[..., 0]
-            expected = (args.height, args.width * len(group))
+        for view, (layout, sensor) in enumerate(zip(layouts, sensors, strict=True)):
+            array = trace_band(
+                args, grid, layer_scene, materials, band_index, layout, sensor,
+                largest_extent, float(D65_BAND_AVERAGES[band_index]), HG_G,
+            )
+            expected = (args.height, args.width)
             if array.shape != expected or not np.all(np.isfinite(array)):
                 raise RuntimeError(f"{wavelength:g} nm: invalid image, expected {expected}")
-            # BatchSensor concatenates the sub-sensor films horizontally.
-            radiance[start:start + len(group), ..., slot] = np.transpose(
-                array.reshape(args.height, len(group), args.width), (1, 0, 2)
-            )
+            radiance[view, ..., slot] = array
         elapsed = time.perf_counter() - band_started
         band_records.append(
             {
@@ -824,7 +543,7 @@ def render_mono_bands(
         )
         print(
             f"band {band_index + 1:02d}/31 {wavelength:3.0f} nm | "
-            f"views {view_count}, calls {len(groups)} | seed {args.seed} | "
+            f"views {view_count}, calls {view_count} | seed {args.seed} | "
             f"spp{args.spp} | {elapsed:.2f}s",
             flush=True,
         )
@@ -843,7 +562,7 @@ def save_results(
     scene_config: Path,
     batch_view_index: int,
     batch_view_count: int,
-    sensor_type: str,
+    layout,
     lighting: dict,
 ) -> Path:
     output.mkdir(parents=True, exist_ok=True)
@@ -866,9 +585,10 @@ def save_results(
     metadata = {
         **camera,
         "variant": VARIANT,
-        "integrator": args.integrator,
+        "light": layout.light,
+        "integrator": layout.integrator,
         "sampler": SAMPLER_TYPE,
-        "sensor": sensor_type,
+        "sensor": "perspective",
         "lighting": lighting,
         "scene_config": str(scene_config),
         "batch_view_index": batch_view_index,
@@ -877,7 +597,7 @@ def save_results(
         "render_count_per_band": 1 + len(args.spp_checkpoints or []),
         "seed": args.seed,
         "spp": args.spp,
-        "hide_emitters": args.hide_emitters,
+        "hide_emitters": True,
         "aggregation": "none",
     }
     if args.spp_checkpoints:
@@ -918,10 +638,7 @@ def render_spectrum(
     layouts = [load_scene_layout(path) for path in scene_paths]
     if args.camera_light:
         layouts = [with_camera_light(layout) for layout in layouts]
-    if args.integrator != "prbvolpath" and any(
-        item.area_light_position is not None and item.environment_d65_scale for item in layouts
-    ):
-        raise ValueError(f"{args.integrator} supports a single rectangle or constant environment, not both")
+    layouts = [resolve_lighting(layout, args.light) for layout in layouts]
     validate_batch_layouts(layouts, scene_paths)
     view_names = make_view_names(scene_paths)
     view_count = len(layouts)
@@ -934,19 +651,17 @@ def render_spectrum(
     materials = load_materials(
         args.material_dir, {name: index for name, index in material_map.items() if index in observed}
     )
-    grid, boundary_to_world, layer_scene, geometry = prepare_geometry(
+    grid, layer_scene, geometry = prepare_geometry(
         args, packed, shape_zyx, layout
     )
     del packed
 
     largest_extent = float(geometry["largest_extent_scene_units"])
     cameras = [camera_metadata(item) for item in layouts]
-    batch = view_count > 1 and not layout.camera_light and args.integrator == "prbvolpath"
-    sensor_type = "batch" if batch else "perspective"
     batch_count = 1 + len(args.spp_checkpoints or [])
     print(
         f"Mitsuba {mi.__version__}, variant={mi.variant()}, "
-        f"integrator={args.integrator}, sensor={sensor_type}, views={view_count}, "
+        f"light={layout.light}, integrator={layout.integrator}, views={view_count}, "
         f"{len(D65_BAND_AVERAGES) if band_indices is None else len(band_indices)} mono bands, "
         f"{batch_count} SPP batch(es) per band, "
         f"seed={args.seed}, spp={args.spp}", flush=True,
@@ -954,7 +669,7 @@ def render_spectrum(
 
     def render_batch(batch_args):
         return render_mono_bands(
-            batch_args, grid, boundary_to_world, layer_scene, materials, layouts,
+            batch_args, grid, layer_scene, materials, layouts,
             largest_extent, band_indices,
         )
 
@@ -978,7 +693,6 @@ def render_spectrum(
         "layouts": layouts,
         "view_names": view_names,
         "cameras": cameras,
-        "sensor_type": sensor_type,
         "geometry": geometry,
         "wavelengths": wavelengths,
         "reference_white": reference_white,
@@ -1015,8 +729,8 @@ def write_render_results(
             "auto_meter": layout.auto_meter and not args.no_auto_meter,
             "gain": 1.0,
         }
-        if args.integrator == "forward":
-            info["emission_sampling"] = "box" if layout.area_light_position is not None else "environment"
+        if layout.light == "area":
+            info["emission_sampling"] = "box"
         if info["auto_meter"]:
             info.update(meter_light(xyz[i], linear_srgb[i]))
             gain = info["gain"]
@@ -1070,7 +784,7 @@ def write_render_results(
             scene_path,
             view_index,
             view_count,
-            run["sensor_type"],
+            run["layouts"][view_index],
             lighting[view_index],
         )
         png_paths.append(png)
@@ -1081,12 +795,9 @@ def write_render_results(
             "mono31_npz": str(mono_path),
         }
 
-    calls = (1 if run["sensor_type"] == "batch" else view_count) * (1 + len(args.spp_checkpoints or []))
-    experiment = {
-        "prbvolpath": "PRBVolPath",
-        "forward": "Forward volume light tracing",
-        "backward": "Backward volume camera tracing",
-    }[args.integrator]
+    calls = view_count * (1 + len(args.spp_checkpoints or []))
+    layout = run["layouts"][0]  # Batch validation requires the same light for every view.
+    experiment = "Forward volume light tracing" if layout.light == "area" else "Backward volume camera tracing"
     summary = {
         "experiment": f"{experiment}, single random seed, mono bands",
         "lighting_per_view": lighting,
@@ -1095,18 +806,19 @@ def write_render_results(
         "scene_configs": [str(path) for path in scene_paths],
         "mitsuba_version": mi.__version__,
         "variant": VARIANT,
-        "integrator": args.integrator,
-        "sensor": run["sensor_type"],
+        "light": layout.light,
+        "integrator": layout.integrator,
+        "sensor": "perspective",
         "sampler": SAMPLER_TYPE,
         "camera_source": "scene_config",
         "view_count": view_count,
-        "mitsuba_render_calls_per_band": calls if args.integrator == "prbvolpath" else 0,
+        "mitsuba_render_calls_per_band": 0,
         "render_count_per_band": calls,
         "seed": args.seed,
         "spp": args.spp,
         "aggregation": "none",
         "max_depth": args.max_depth,
-        "hide_emitters": args.hide_emitters,
+        "hide_emitters": True,
         "phase_function": "hg",
         "g": HG_G,
         "geometry": run["geometry"],
@@ -1120,10 +832,10 @@ def write_render_results(
     if args.spp_checkpoints:
         summary.update(checkpoint_metadata(args))
         summary["experiment"] = f"{experiment}, progressive SPP, mono bands"
-    if args.integrator == "forward":
+    if layout.light == "area":
         summary["emitted_paths_per_view_per_band"] = args.width * args.height * args.spp
         summary["sensor_connection"] = "pinhole, delta-tracked transmittance"
-    elif args.integrator == "backward":
+    else:
         summary["camera_paths_per_view_per_band"] = args.width * args.height * args.spp
         summary["light_connection"] = "next-event estimation, delta-tracked transmittance"
     if extra_metadata is not None:

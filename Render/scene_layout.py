@@ -41,6 +41,15 @@ class SceneLayout:
             object.__setattr__(self, "area_light_target", self.camera_target)
             object.__setattr__(self, "area_light_up", self.camera_up)
 
+    @property
+    def light(self) -> str:
+        """Source used for tracing after resolving any command-line override."""
+        return "area" if self.area_light_position is not None else "environment"
+
+    @property
+    def integrator(self) -> str:
+        return "forward" if self.light == "area" else "backward"
+
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
@@ -104,6 +113,31 @@ def with_camera_light(layout: SceneLayout) -> SceneLayout:
         area_light_d65_scale=DEFAULT_SCENE_LAYOUT.area_light_d65_scale,
         camera_light=True,
         auto_meter=True,
+    )
+
+
+def resolve_lighting(layout: SceneLayout, light: str | None) -> SceneLayout:
+    """Select one active source, preserving its configured intensity and pose."""
+    has_area = layout.area_light_position is not None and layout.area_light_d65_scale > 0
+    if light is None:
+        if has_area and layout.environment_d65_scale > 0:
+            raise ValueError("Mixed lighting is unsupported; select --light environment or --light area")
+        if has_area or layout.area_light_position is None:
+            return layout
+        # An explicitly disabled fixed rectangle must not select forward tracing.
+        scale = layout.environment_d65_scale
+    elif light == "area":
+        if has_area:
+            return replace(layout, environment_d65_scale=0.0)
+        return with_camera_light(layout)
+    elif light == "environment":
+        scale = layout.environment_d65_scale or 1.0
+    else:
+        raise ValueError(f"Unknown light: {light}")
+    return replace(
+        layout, environment_d65_scale=scale, camera_light=False, auto_meter=False,
+        area_light_position=None, area_light_target=None, area_light_up=None,
+        area_light_size=None, area_light_d65_scale=0.0,
     )
 
 

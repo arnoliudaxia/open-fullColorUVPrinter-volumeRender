@@ -2,7 +2,7 @@
 
 请从仓库根目录运行下列命令。
 
-所有脚本均可通过 `uv run` 直接执行。网格和体素渲染均固定使用 Mitsuba 的 `independent` 独立随机采样器。`--spp` 可设为任意正整数，例如 `1`、`32`、`100` 或 `128`。
+所有脚本均可通过 `uv run` 直接执行。网格渲染使用 Mitsuba 的 `independent` 独立随机采样器。`--spp` 可设为任意正整数，例如 `1`、`32`、`100` 或 `128`。
 
 ## 表面网格渲染（OBJ/GLB）
 
@@ -124,7 +124,7 @@ uv run utility/view_voxel.py \
 
 ## 光谱体素渲染
 
-`Render/render_voxel.py` 默认使用 `cuda_ad_mono + prbvolpath + hdrfilm` 渲染 4 bit 材料索引体素：
+`Render/render_voxel.py` 使用 `cuda_ad_mono` 和自定义体积路径追踪渲染 4 bit 材料索引体素：
 
 - 固定渲染 400–700 nm、间隔 10 nm 的 31 个单色波段；
 - 默认每个波段使用同一个 seed 渲染一次；指定 SPP 检查点后按增量分批渲染；
@@ -146,12 +146,30 @@ uv run Render/render_voxel.py \
   --height 512
 ```
 
+### 体素光源选择
+
+不传 `--light` 时沿用场景照明。若场景未配置光源，默认使用位于相机后方、随相机移动的矩形灯。若场景同时开启环境光和矩形灯，必须用 `--light {environment,area}` 二选一。追踪方向由光源类型决定。
+
+| 参数 | 光源选择 | 自定义追踪方式 |
+| --- | --- | --- |
+| `--light environment` | 沿用场景中强度为正的均匀环境光，否则用强度 `1`；关闭矩形灯和自动测光 | `backward`：从相机出发，在体散射点按 HG 相函数采样环境光方向 |
+| `--light area` | 沿用场景中强度为正的矩形灯（随相机或固定），否则用默认随相机灯；关闭环境光 | `forward`：从灯面按 `box` 重要性采样发射，在体散射点连接相机并累加到投影像素 |
+
+```bash
+uv run Render/render_voxel.py --light environment --output-dir outputs/environment
+uv run Render/render_voxel.py --light area --no-auto-meter --output-dir outputs/area
+```
+
+体素包围盒仅支持 `null` 外边界，不发生表面反射或折射。相机不能直接看到光源，渲染器只统计至少发生一次体散射的路径。因此 `--max-depth 1` 输出黑图，`--max-depth 2` 只包含单次散射。
+
+每视角每波段发射 `width × height × spp` 条路径。正向追踪时，`spp` 用于计算总路径数，不保证每个像素收到相同数量的贡献。
+
 ### 渐进式 SPP 检查点
 
 `--spp-checkpoints` 是可选参数，**默认不启用**。不传时只进行原有的单批渲染，不产生中间文件。指定时，`--spp` 仍是总采样预算，检查点是累计采样数。例如：
 
 ```bash
-uv run Render/render_voxel.py --integrator backward --hide-emitters \
+uv run Render/render_voxel.py --light environment \
   --width 512 --height 512 --spp 128 \
   --spp-checkpoints 1 2 4 8 16 32 64 128 \
   --output-dir outputs/progressive
@@ -173,49 +191,12 @@ outputs/progressive/
 
 - 检查点必须是 `1` 到 `--spp` 之间的整数，自动排序、去重。可以省略最终值；只指定最终值等同于不启用检查点。
 - 每批只计算新增路径，按样本数加权。例如 `--spp 10 --spp-checkpoints 2 7` 实际依次渲染 2、5、3 spp。总路径数不变，但分批调度和写盘会增加耗时。
-- 支持三个积分器及多 GPU。多卡分别计算各自波段的线性 RGB 贡献，再相加。自动测光只根据每个视角的最终结果计算一次，所有检查点沿用该视角的最终增益，故中间 EXR 在所有波段完成后统一写出。
+- 两种光源均支持检查点和多 GPU。多卡分别计算各自波段的线性 RGB 贡献，再相加。启用自动测光时，每个视角只根据最终结果测光一次，所有检查点沿用该视角的最终增益。中间 EXR 在所有波段完成后统一写出。
 - 各批使用从 `--seed` 派生的不同随机序列；分批与单批的最终图像不保证逐像素一致。启用时，`run_metadata.json` 的 `spp_batches` 记录各批的增量、累计采样数和种子，`spp_checkpoints` 列出实际写出的中间级别。要复现实验，请保持检查点列表不变。
-
-### 自定义正向和反向体积路径追踪
-
-| `--integrator` | 路径起点 | 每次体散射时的连接目标 |
-| --- | --- | --- |
-| `prbvolpath`（默认） | 相机 | Mitsuba 通用积分器的光源采样，支持玻璃外边界 |
-| `forward` | 光源 | 连接相机针孔，根据相机响应累加到投影像素 |
-| `backward` | 相机 | 采样光源，累加到发射射线的像素 |
-
-`forward` 和 `backward` 共用 `Render/volume_paths.py` 的 4 bit 体素查询、Woodcock 跟踪、HG 散射、俄罗斯轮盘赌以及 GPU 分批逻辑。两者均使用独立的消光采样估计连接段的透射率。不要将 `backward` 与 Mitsuba 的梯度反向传播混淆。以下示例分别渲染到不同目录：
-
-```bash
-for mode in forward backward; do
-  uv run Render/render_voxel.py --integrator "$mode" --hide-emitters \
-    --width 512 --height 512 --spp 256 --seed 61000 \
-    --output-dir "outputs/voxel_$mode"
-done
-```
-
-- 正向：均匀环境光按面积在包围盒六个面采样入射位置，按余弦分布采样朝内方向。矩形灯在灯面采样位置，再对包围盒的可见面做重要性采样。
-- 反向：每个像素在像素内抖动采样，生成透视射线。对均匀环境光，按 HG 相函数采样连接方向，相函数与采样概率密度相消。对矩形灯，在灯面均匀采点，计入面积、余弦和距离平方衰减。继续传播的方向另行采样，离开包围盒时不重复计入光源。
-- 每视角每波段发射 `width × height × spp` 条路径，正向**不保证每个像素收到相同数量的贡献**。例如 1024²、256 spp 对应每波段 268,435,456 条。噪声与反向模式不同。比较亮度时保持场景一致；有自动测光的场景可给两次渲染都加 `--no-auto-meter`。
-- 目前只支持 `null` 外边界、隐藏直接可见光源，以及单一均匀环境光或单个外置矩形面光源。不要加 `--boundary-ior`。只统计至少一次体散射的路径，因此 `--max-depth 1` 为黑图，`--max-depth 2` 仅含单散射。多视角逐视角追踪，共用体素网格。
-- CUDA 数值测试：`RUN_FORWARD_CUDA_TESTS=1 uv run python -m unittest discover -s tests -p 'test_forward_volume.py'`。
 
 ### 正向面光源重要性采样
 
-选面概率、面积到立体角的换元、通量补偿和验证方法见[面光源重要性采样：如何保持光照积分不变](importance-sampling.md)。
-
-`--integrator forward` 对矩形面光源固定使用包围盒重要性采样（`box`），无需指定发射策略。均匀环境光和逆向追踪不受影响。例如：
-
-```bash
-uv run Render/render_voxel.py --integrator forward --hide-emitters \
-  --camera-light --no-auto-meter \
-  --width 512 --height 512 --spp 256 --seed 61000 \
-  --output-dir outputs/forward_box
-```
-
-从矩形灯面均匀取点后，`box` 在该点可见的盒面中按 `Aᵢ hᵢ` 选面（面积乘灯点到面的垂距），再在选中的面内均匀采点。令 `S = Σ Aᵢ hᵢ`，两点相距 `r`，则方向 PDF 为 `r³/S`，每条发射路径携带的通量权重为 `L × 灯面积 × max(0, cos θ灯) × S/r³`。背向灯的方向贡献为零；灯点落在包围盒内部或边界时退回余弦发射。
-
-`metadata.json` 的 `lighting.emission_sampling` 记录使用的发射策略。盒面采样避免了许多未命中包围盒的路径，但盒内仍可能是空气。更多路径进入介质会增加每条路径的平均计算量，建议用多种子的方差和耗时一起评估，而非只看固定 spp 的用时。
+随相机灯和固定矩形灯都使用包围盒重要性采样（`box`）。先在灯面均匀取点，再按可见盒面的面积与灯点到该面垂距的乘积选面，最后在面内均匀采点。按方向概率密度修正通量权重后，可以减少未命中包围盒的路径而不改变期望亮度。推导与验证见[面光源重要性采样](importance-sampling.md)。
 
 ### 随相机面光源和自动测光
 
@@ -235,14 +216,14 @@ uv run Render/render_voxel.py --integrator forward --hide-emitters \
 
 面光源位于相机后方，距相机为相机到目标距离的 10%，朝向和上方向与相机一致。宽、高各为体素包围盒最长边的 3 倍。该模式要求环境光为零。取景器导出的 JSON 只保存跟随规则，渲染时按最终机位计算灯的位置。
 
-- 老场景显式指定的环境光或固定 `rectangle_d65` 保持不变。加 `--camera-light` 可临时替换成默认随相机面光源，无需改原文件。
+- 如需固定灯位，在场景中配置 `rectangle_d65`。`--light area` 会保留强度为正的固定灯，不会将它换成随相机灯。
 - 自动测光在所有 GPU 的波段合并后执行。用每个视角中 Y > 0 的像素测光，目标是让 CIE Y 中位数达到 0.18，同时尽量让线性 RGB 最大通道的第 99 百分位不超过 0.98。取两者中较小的增益，限制在 1/16 到 16 倍；全黑时用 1 倍。
 - 关闭环境光时用单位 D65 作参考白。单灯照明时辐射度正比于灯强，因此将 31 波段统一乘以一个增益即可，无需额外试渲。NPZ、EXR、PNG 都反映调整后的灯强。每个视角的 `metadata.json` 中的 `lighting` 和汇总的 `run_metadata.json` 中的 `lighting_per_view` 记录基础强度、测光增益和等效强度 `effective_scale`。
-- 测光会把纯白或纯黑物体往中灰调整。需要比较材料或保持序列亮度一致时，用 `--no-auto-meter` 或将 `auto_meter` 设为 `false`，并固定 `scale`。如需复现一次测光结果，可将其 `effective_scale` 填入场景的 `scale`，关闭测光，不再传 `--camera-light`。
+- 测光会把纯白或纯黑物体往中灰调整。需要比较材料或保持序列亮度一致时，用 `--no-auto-meter` 或将 `auto_meter` 设为 `false`，并固定 `scale`。如需复现一次测光结果，可将其 `effective_scale` 填入场景的 `scale` 并关闭测光。
 
 ### 多视角光谱渲染
 
-重复传入 `--scene-config` 即可渲染多个视角。默认反向模式下，随相机光源需要为每个视角分别布灯，每个采样批次、每个波段调用 N 次 `mi.render()`，同一 GPU 复用体素网格。固定照明使用 Mitsuba `batch` sensor，每批每波段只调用一次：
+重复传入 `--scene-config` 即可渲染多个视角。无论使用哪种光源，各视角都独立渲染，同一 GPU 复用体素网格：
 
 ```bash
 uv run Render/render_voxel.py \
@@ -250,11 +231,11 @@ uv run Render/render_voxel.py \
   --scene-config path/to/view_00.json \
   --scene-config path/to/view_01.json \
   --scene-config path/to/view_02.json \
-  --output-dir path/to/batch_views \
+  --output-dir path/to/views \
   --width 256 --height 256 --spp 64
 ```
 
-多视角输出写入以场景配置文件名命名的子目录，例如 `batch_views/view_00/`。所有视角必须使用相同的体积、照明模式和基础光源参数。随相机光源的位姿和测光增益可随视角变化。
+多视角输出写入以场景配置文件名命名的子目录，例如 `views/view_00/`。所有视角必须使用相同的体积、照明模式和基础光源参数。随相机光源的位姿和测光增益可随视角变化。
 
 输入 NPZ 必须包含：
 
@@ -289,14 +270,6 @@ Lz = Z × layer_thickness_um / 1000
 
 材料标定层厚用于换算消光系数，不改变几何尺寸。例如，实际层厚为 22 µm、光谱按 14 µm 标定时，使用 `--layer-thickness-um 22 --material-reference-layer-um 14`。
 
-可用 `--max-depth` 设置路径深度。使用 `--hide-emitters` 可隐藏相机直接看到的环境光或面光源，但光源仍会继续照亮体素。
-
-### 透明树脂与玻璃外边界
-
-默认体素包围盒使用 `null` BSDF，不发生表面反射或折射。若透明树脂填满整个长方体的剩余空间，可传入 `--boundary-ior 1.50`，让六个外表面使用光滑玻璃（Mitsuba `dielectric`），模拟菲涅耳反射、折射和全反射。外部折射率为 1，内部折射率需为大于 1 的有限值；1.50 是示例值，不是 VeroClear 实测数据。
-
-体内吸收和散射仍由各材料 CSV 控制。例如理想 VeroClear 可使用独立的 `transparent` 索引，并在 `transparent.csv` 中将所有波段的 `sigma_t_per_layer` 和 `albedo` 设为 0。彩色体素仍用各自的光谱。玻璃只作用于**整个包围盒**，不会在树脂与彩色体素之间生成界面。若物体周围是空气而不是透明树脂，启用此选项会额外引入长方体玻璃界面。
-
 ### 自动或手动选择 GPU
 
 统一使用 `Render/render_voxel.py`。不传 `--gpus` 时自动使用所有 CUDA 可见设备（最多 31 张，每张至少一个波段）。也可用 `--gpus` 手动指定 1–4 个不同的 GPU 编号。例如：
@@ -306,7 +279,7 @@ uv run Render/render_voxel.py --gpus 0 1 \
   --width 512 --height 512 --spp 64
 ```
 
-只传 `--gpus 0` 时，所有 31 个波段都在 GPU 0 上按原顺序渲染。传入多卡时，每张卡开启一个独立进程并交错分配波段；单视角和批量视角均可使用。同一采样批次内各波段使用相同 seed，最终图像在合并按波长排序的辐射度后转换为 sRGB。单卡与多卡的输出格式相同，`run_metadata.json` 记录 GPU 波段分配。若设置了 `CUDA_VISIBLE_DEVICES`，`--gpus` 按该列表内的序号选择。
+只传 `--gpus 0` 时，所有 31 个波段都在 GPU 0 上按原顺序渲染。传入多卡时，每张卡开启一个独立进程并交错分配波段；单视角和多视角均可使用。同一采样批次内各波段使用相同 seed，最终图像在合并按波长排序的辐射度后转换为 sRGB。单卡与多卡的输出格式相同，`run_metadata.json` 记录 GPU 波段分配。若设置了 `CUDA_VISIBLE_DEVICES`，`--gpus` 按该列表内的序号选择。
 
 每张卡都必须能装下完整体素网格，双卡不会增加单个体数据可用的显存。低分辨率的小任务可能因进程启动和交换数据而更慢。
 

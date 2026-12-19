@@ -94,7 +94,7 @@ uv run Render/render_voxel.py \
   --voxel-npz "$out/voxels.npz" --material-map "$out/material_index.json" \
   --material-dir config/Material --scene-config "$scene" \
   --x-dpi 600 --y-dpi 300 --layer-thickness-um 14 --material-reference-layer-um 14 \
-  --gpus 0 --width 1024 --height 1024 --spp 256 --hide-emitters \
+  --gpus 0 --width 1024 --height 1024 --spp 256 \
   --output-dir "$out/render"
 ```
 

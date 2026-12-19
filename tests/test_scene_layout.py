@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from Render.scene_layout import (
     DEFAULT_SCENE_LAYOUT,
     load_scene_layout,
+    resolve_lighting,
     save_scene_layout,
     scene_layout_from_dict,
     with_camera_light,
@@ -136,6 +137,38 @@ class SceneLayoutTest(unittest.TestCase):
         original = scene_layout_from_dict(self.scene)
         self.assertEqual(with_camera_light(original), expected)
         self.assertEqual(original.to_dict(), self.scene)
+
+    def test_light_decides_path_and_clears_inactive_settings(self):
+        area = resolve_lighting(DEFAULT_SCENE_LAYOUT, None)
+        self.assertEqual((area.light, area.integrator), ("area", "forward"))
+        env = resolve_lighting(area, "environment")
+        self.assertEqual((env.light, env.integrator), ("environment", "backward"))
+        self.assertEqual(env.environment_d65_scale, 1.0)
+        self.assertFalse(env.camera_light or env.auto_meter)
+        self.assertIsNone(env.area_light_position)
+        self.assertNotIn("area_light", env.to_dict())
+        self.assertEqual(resolve_lighting(env, "area"), area)
+
+    def test_fixed_lamp_and_mixed_light_selection(self):
+        self.scene["area_light"] = FIXED_LIGHT
+        fixed = scene_layout_from_dict(self.scene)
+        self.assertEqual(resolve_lighting(fixed, None).integrator, "forward")
+        both = replace(fixed, environment_d65_scale=1.25)
+        with self.assertRaisesRegex(ValueError, "Mixed lighting"):
+            resolve_lighting(both, None)
+        self.assertEqual(resolve_lighting(both, "area"), fixed)
+        env = resolve_lighting(both, "environment")
+        self.assertEqual(env.environment_d65_scale, 1.25)
+        self.assertEqual(env.integrator, "backward")
+        self.assertEqual(resolve_lighting(replace(both, area_light_d65_scale=0), None), env)
+
+    def test_explicit_light_preserves_matching_scene_parameters(self):
+        self.scene["area_light"] = dict(DEFAULT_LIGHT, size=[1, 4], scale=2, auto_meter=False)
+        custom = scene_layout_from_dict(self.scene)
+        self.assertEqual(resolve_lighting(custom, "area"), custom)
+        env = replace(resolve_lighting(custom, "environment"), environment_d65_scale=0.5)
+        self.assertEqual(resolve_lighting(env, "environment"), env)
+        self.assertEqual(resolve_lighting(env, None), env)
 
     def test_invalid_camera_light(self):
         for changes in (

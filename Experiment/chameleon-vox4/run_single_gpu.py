@@ -1,4 +1,4 @@
-"""Replay the 20 standalone renders; see README.md for input and timing conventions."""
+"""Replay the eight light/SPP combinations supported by the current renderer."""
 import argparse
 import csv
 from datetime import datetime
@@ -14,8 +14,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-CASES = (("environment", "prbvolpath"), ("environment", "forward"),
-         ("environment", "backward"), ("area", "forward"), ("area", "backward"))
+LIGHTS = ("environment", "area")
 
 
 def main():
@@ -31,17 +30,17 @@ def main():
         args.output_dir.mkdir(parents=True, exist_ok=False)  # Never overwrite a previous run.
 
     for spp in (32, 64, 96, 128):
-        for light, mode in CASES:
-            folder = args.output_dir.resolve() / f"{light}_{mode}" / f"spp_{spp:03d}"
+        for light in LIGHTS:
+            folder = args.output_dir.resolve() / light / f"spp_{spp:03d}"
             cmd = [
-                sys.executable, "Render/render_voxel.py", "--integrator", mode,
+                sys.executable, "Render/render_voxel.py", "--light", light,
                 "--voxel-npz", str(args.voxel_npz.resolve()),
                 "--material-map", str(HERE / "config/material_index.json"),
                 "--material-dir", "config/Material",
                 "--scene-config", str(HERE / "config" / f"{light}.json"),
                 "--x-dpi", "600", "--y-dpi", "300", "--layer-thickness-um", "14",
                 "--material-reference-layer-um", "14", "--width", "1024", "--height", "1024",
-                "--spp", str(spp), "--seed", "61000", "--hide-emitters", "--max-depth", "12",
+                "--spp", str(spp), "--seed", "61000", "--max-depth", "12",
                 "--gpus", str(args.gpu), "--output-dir", str(folder),
             ]
             print(shlex.join(cmd), flush=True)
@@ -56,7 +55,7 @@ def main():
             run = json.loads((folder / "run_metadata.json").read_text())
             with np.load(folder / "spectral_rgb.npz") as data:
                 mean_y = data["xyz"][..., 1].mean(dtype=np.float64)
-            row = dict(trial="initial", spp=spp, light=light, integrator=mode,
+            row = dict(trial="initial", spp=spp, light=run["light"], integrator=run["integrator"],
                        gpu=run["cuda_devices"][0],
                        band_seconds=sum(b["render_seconds"] for b in run["bands"]),
                        renderer_seconds=run["elapsed_seconds"], process_seconds=elapsed,

@@ -1,4 +1,4 @@
-"""Reciprocal camera and light paths in a packed volume with null boundaries.
+"""Environment camera paths and rectangle light paths with null boundaries.
 
 Both estimators use the same Woodcock tracking, phase function, path depth and
 roulette. Locations use unit-box coordinates, directions and distances use
@@ -10,23 +10,6 @@ import math
 import drjit as dr
 import mitsuba as mi
 import numpy as np
-
-
-def _environment(sampler, axes, lengths, radiance):
-    # Uniform area on the six faces, cosine-weighted incident hemisphere.
-    # This samples exactly the constant environment flux entering the box.
-    x, y, z = map(float, lengths)
-    half_area = x * y + y * z + z * x
-    face = sampler.next_1d() * half_area
-    on_x, on_z = face < y * z, face >= y * z + x * z
-    side = mi.Float(sampler.next_1d() < 0.5)
-    u, v = sampler.next_2d()
-    p = mi.Point3f(dr.select(on_x, side, u),
-                   dr.select(on_x, u, dr.select(on_z, v, side)),
-                   dr.select(on_z, side, v))
-    n = dr.select(on_x, axes[0], dr.select(on_z, axes[2], axes[1])) * (1 - 2 * side)
-    d = mi.Frame3f(n).to_world(mi.warp.square_to_cosine_hemisphere(sampler.next_2d()))
-    return p, d, mi.Float(2 * math.pi * half_area * radiance)
 
 
 def _rectangle_point(sampler, layout, extent):
@@ -86,11 +69,6 @@ def _rectangle_box(sampler, layout, extent, inverse, transform, volume, radiance
             dr.select(outside, flux, math.pi * radiance * area))
 
 
-def _phase(d, outgoing, g):
-    denom = 1 + g*g - 2*g*dr.dot(d, outgoing)
-    return (1 - g*g) / (4 * math.pi * denom * dr.sqrt(denom))
-
-
 def _collision(grid, p, direction, limit, sampler, acceptance, majorant, active):
     """Woodcock tracking: first real extinction before box exit or `limit`."""
     distances = (dr.select(direction > 0, 1., 0.) - p) / direction
@@ -126,7 +104,7 @@ def _scatter(d, g, sample):
 
 def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent, d65, g):
     """Launch width * height * spp paths per wavelength in bounded waves."""
-    forward = args.integrator == "forward"
+    forward = layout.integrator == "forward"
     sigma = np.zeros(16, dtype=np.float32)
     albedos = np.zeros_like(sigma)
     for m in materials:
@@ -139,9 +117,9 @@ def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent,
     acceptance, albedo = mi.Float(sigma / majorant), mi.Float(albedos)
     transform = mi.Transform4f(grid.to_world)
     inverse = mi.Transform4f(grid.to_world.inverse())
-    basis = np.asarray(grid.to_world.matrix, dtype=np.float64)[:3, :3]
-    lengths = np.linalg.norm(basis, axis=0)
-    axes = [mi.Vector3f(a.tolist()) for a in (basis / lengths).T]
+    if forward:
+        basis = np.asarray(grid.to_world.matrix, dtype=np.float64)[:3, :3]
+        volume = float(np.prod(np.linalg.norm(basis, axis=0)))
     film = dr.zeros(mi.Float, width * height)
     sampler = sensor.sampler().clone()
     sampler.set_sample_count(args.spp)
@@ -162,26 +140,16 @@ def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent,
             pixel = mi.UInt32(ds.uv.y) * width + mi.UInt32(ds.uv.x)
             connection, distance = ds.d, ds.dist
             # Sensor importance is normalized over the entire film.
-            endpoint = source * _phase(d, connection, g) * importance[0]
+            denom = 1 + g*g - 2*g*dr.dot(d, connection)
+            phase = (1 - g*g) / (4 * math.pi * denom * dr.sqrt(denom))
+            endpoint = source * phase * importance[0]
         else:
             pixel = camera_pixel
-            if layout.area_light_position is None:
-                # Sample the constant environment using the HG density. The
-                # phase cancels its PDF; sample the continuation independently.
-                connection = _scatter(d, g, sampler.next_2d(hit))
-                distance, visible = dr.inf, hit
-                endpoint = source * d65 * layout.environment_d65_scale
-            else:
-                point, frame, area = _rectangle_point(sampler, layout, extent)
-                # Dr.Jit can preserve Point3f on subtraction. A connection
-                # must not pick up the box translation in inverse @ connection.
-                delta = mi.Vector3f(point - (transform @ p))
-                distance = dr.norm(delta)
-                connection = delta / distance
-                cosine = -dr.dot(connection, frame @ mi.Vector3f(0, 0, 1))
-                visible = hit & (cosine > 0)
-                endpoint = (source * d65 * layout.area_light_d65_scale * area
-                            * cosine * _phase(d, connection, g) / dr.square(distance))
+            # Constant environment sampled using the HG density: phase / PDF = 1.
+            # The continuation below uses an independent sample.
+            connection = _scatter(d, g, sampler.next_2d(hit))
+            distance, visible = dr.inf, hit
+            endpoint = source * d65 * layout.environment_d65_scale
         # An independent delta track gives Bernoulli transmittance to the
         # other endpoint. Do not add escaped continuation rays a second time.
         _, _, blocked, sampler = _collision(
@@ -210,11 +178,9 @@ def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent,
             d = ray.d
             p, hit = _enter_box(inverse @ ray.o, inverse @ d)
             source = dr.select(hit, response[0], 0.)
-        elif layout.area_light_position is None:
-            p, d, source = _environment(sampler, axes, lengths, d65 * layout.environment_d65_scale)
         else:
             p, d, source = _rectangle_box(
-                sampler, layout, extent, inverse, transform, float(np.prod(lengths)),
+                sampler, layout, extent, inverse, transform, volume,
                 d65 * layout.area_light_d65_scale,
             )
         dr.while_loop(
