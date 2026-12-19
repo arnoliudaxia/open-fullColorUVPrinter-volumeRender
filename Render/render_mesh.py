@@ -19,7 +19,7 @@ import trimesh
 
 
 VARIANT = "cuda_ad_rgb"
-SAMPLER_TYPE = "ldsampler"
+SAMPLER_TYPE = "independent"
 HERE = Path(__file__).resolve().parent
 DEFAULT_SCENE_CONFIG = HERE.parent / "examples" / "ColorWheelSaturated" / "colorwheel_scene.json"
 DEFAULT_OUTPUT = HERE.parent / "outputs" / "mesh"
@@ -104,7 +104,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--width", type=int, default=512)
     parser.add_argument("--height", type=int, default=512)
-    parser.add_argument("--spp", type=int, default=256)
+    parser.add_argument(
+        "--spp", type=int, default=256,
+        help="Samples per pixel; any positive integer (default: %(default)s)",
+    )
     parser.add_argument("--seed", type=int, default=61000)
     parser.add_argument(
         "--integrator",
@@ -145,12 +148,6 @@ def parse_args() -> argparse.Namespace:
         parser.error("--sphere-views must be positive")
     if args.orbit_views > 1 and args.sphere_views > 1:
         parser.error("--orbit-views and --sphere-views cannot both exceed 1")
-    spp_root = math.isqrt(args.spp)
-    if spp_root * spp_root != args.spp or args.spp & (args.spp - 1):
-        parser.error(
-            "ldsampler spp must be a square power of two "
-            "(for example 4, 16, 64, 256, or 1024)"
-        )
     return args
 
 

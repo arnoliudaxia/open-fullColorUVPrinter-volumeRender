@@ -12,6 +12,13 @@ import mitsuba as mi
 import numpy as np
 
 
+def emission_strategy(layout, requested: str | None) -> str:
+    """Only forward rectangle lights have a selectable emission distribution."""
+    if layout.area_light_position is None:
+        return "environment"
+    return requested or "box"
+
+
 def _environment(sampler, axes, lengths, radiance):
     # Uniform area on the six faces, cosine-weighted incident hemisphere.
     # This samples exactly the constant environment flux entering the box.
@@ -58,6 +65,42 @@ def _rectangle(sampler, layout, extent, inverse, radiance):
     return p, d, dr.select(hit, math.pi * area * radiance, 0.)
 
 
+def _rectangle_box(sampler, layout, extent, inverse, transform, volume, radiance):
+    """Importance sample just the directions subtended by the oriented box."""
+    origin, frame, area = _rectangle_point(sampler, layout, extent)
+    local = inverse @ origin
+
+    # An external point sees at most one face per axis. For a visible face
+    # with area A and perpendicular distance h, A*h = volume * unit_box_gap.
+    # Pick faces proportional to A*h, then sample uniformly within a face.
+    gap = dr.maximum(dr.maximum(-local, local - 1), 0.)
+    total = dr.sum(gap)
+    face = sampler.next_1d() * total
+    on_x = face < gap.x
+    on_z = face >= gap.x + gap.y
+    uv = sampler.next_2d()
+    target = mi.Point3f(
+        dr.select(on_x, mi.Float(local.x > 1), uv.x),
+        dr.select(on_x, uv.x, dr.select(on_z, uv.y, mi.Float(local.y > 1))),
+        dr.select(on_z, mi.Float(local.z > 1), uv.y),
+    )
+    delta = mi.Vector3f(transform @ target - origin)
+    outside = total > 0
+    r = dr.select(outside, dr.norm(delta), 1.)
+    d = delta / r
+    cosine = dr.maximum(0., dr.dot(d, frame @ mi.Vector3f(0, 0, 1)))
+
+    # dOmega = h/r^3 dA. Dividing the area PDF h/sum(A*h) by that
+    # Jacobian gives p_omega = r^3 / sum(A*h). The lamp PDF is 1/area.
+    flux = radiance * area * cosine * (volume * total) / (r * r * r)
+
+    # A lamp point inside or on the box has no external entry face.
+    # Its conditional distribution falls back to cosine emission.
+    fallback = frame @ mi.warp.square_to_cosine_hemisphere(uv)
+    return (dr.select(outside, target, local), dr.select(outside, d, fallback),
+            dr.select(outside, flux, math.pi * radiance * area))
+
+
 def _phase(d, outgoing, g):
     denom = 1 + g*g - 2*g*dr.dot(d, outgoing)
     return (1 - g*g) / (4 * math.pi * denom * dr.sqrt(denom))
@@ -96,9 +139,10 @@ def _scatter(d, g, sample):
     return mi.Frame3f(d).to_world(mi.Vector3f(sine * c, sine * s, cosine))
 
 
-def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent, d65, g, sampler_type):
+def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent, d65, g):
     """Launch width * height * spp paths per wavelength in bounded waves."""
     forward = args.integrator == "forward"
+    emission = emission_strategy(layout, args.emission_sampling) if forward else None
     sigma = np.zeros(16, dtype=np.float32)
     albedos = np.zeros_like(sigma)
     for m in materials:
@@ -115,7 +159,8 @@ def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent,
     lengths = np.linalg.norm(basis, axis=0)
     axes = [mi.Vector3f(a.tolist()) for a in (basis / lengths).T]
     film = dr.zeros(mi.Float, width * height)
-    sampler = mi.load_dict({'type': sampler_type, 'sample_count': args.spp})
+    sampler = sensor.sampler().clone()
+    sampler.set_sample_count(args.spp)
     sampler.set_samples_per_wavefront(args.spp)
 
     def bounce(p, d, weight, depth, active, sampler):
@@ -167,9 +212,8 @@ def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent,
     groups = max(1, (1 << 22) // args.spp)
     for start in range(0, width * height, groups):
         size = min(groups, width * height - start) * args.spp
-        # Mitsuba 3.9 ldsampler hashes seed + sequence_index * spp.
-        # Continue the same sequences as a single full-film wavefront.
-        sampler.seed((args.seed + start * args.spp) & 0xffffffff, size)
+        # Seed by the first pixel so a large path count cannot wrap the offset.
+        sampler.seed((args.seed + start) & 0xffffffff, size)
         if not forward:
             camera_pixel = start + dr.arange(mi.UInt32, size) // args.spp
             xy = mi.Point2f(camera_pixel % width, camera_pixel // width)
@@ -178,8 +222,13 @@ def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent,
             d = ray.d
             p, hit = _enter_box(inverse @ ray.o, inverse @ d)
             source = dr.select(hit, response[0], 0.)
-        elif layout.area_light_position is None:
+        elif emission == "environment":
             p, d, source = _environment(sampler, axes, lengths, d65 * layout.environment_d65_scale)
+        elif emission == "box":
+            p, d, source = _rectangle_box(
+                sampler, layout, extent, inverse, transform, float(np.prod(lengths)),
+                d65 * layout.area_light_d65_scale,
+            )
         else:
             p, d, source = _rectangle(sampler, layout, extent, inverse, d65 * layout.area_light_d65_scale)
         dr.while_loop(

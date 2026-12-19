@@ -19,7 +19,7 @@ class VolumePathTest(unittest.TestCase):
         mi.set_variant("cuda_ad_mono")
 
     def render_cube(self, albedo, spp, *, rectangle=False, integrator="forward",
-                    depth=2, offset=0, sigma=0.01):
+                    depth=2, offset=0, sigma=0.01, emission=None):
         # Importing the renderer selects cuda_ad_mono, even before rendering.
         import numpy as np
         from Render._voxel_renderer import parse_args, render_spectrum
@@ -55,11 +55,19 @@ class VolumePathTest(unittest.TestCase):
             "--xy-dpi", "254", "--layer-thickness-um", "100",  # 100 µm on all axes
             "--width", "48", "--height", "48", "--spp", str(spp), "--seed", "61000",
         ]
+        if emission is not None:
+            argv.extend(["--emission-sampling", emission])
         with patch("sys.argv", argv):
             args = parse_args()
         radiance, _ = render_spectrum(args, (15,))
         self.assertEqual(radiance.shape, (1, 48, 48, 1))
         return radiance[0, :, :, 0]
+
+    def test_non_square_spp(self):
+        for mode in ("prbvolpath", "forward", "backward"):
+            with self.subTest(integrator=mode):
+                image = self.render_cube(0.8, 37, integrator=mode)
+                self.assertGreater(image.mean(), 0)
 
     def test_single_scattering_radiance(self):
         from Render._voxel_renderer import D65_BAND_AVERAGES
@@ -86,12 +94,46 @@ class VolumePathTest(unittest.TestCase):
         # Compare raw radiance before metering, including missed light paths.
         reference = self.render_cube(0.8, 256, rectangle=True, integrator="prbvolpath")
         self.assertGreater(reference.mean(), 0)
-        for mode in ("forward", "backward"):
-            with self.subTest(integrator=mode):
+        for mode, sampling in (("forward", "cosine"), ("forward", "box"), ("backward", "cosine")):
+            with self.subTest(integrator=mode, emission=sampling):
                 # 48² × 4096 exceeds the wave size; check the last wave too.
-                image = self.render_cube(0.8, 4096, rectangle=True, integrator=mode)
+                image = self.render_cube(0.8, 4096, rectangle=True, integrator=mode, emission=sampling)
                 self.assertAlmostEqual(float(image.mean() / reference.mean()), 1., delta=0.12)
                 self.assertGreater(image[-5:].mean(), 0)
+
+    def test_default_rectangle_emission_matches_box(self):
+        import numpy as np
+
+        default = self.render_cube(0.8, 64, rectangle=True)
+        box = self.render_cube(0.8, 64, rectangle=True, emission="box")
+        np.testing.assert_allclose(default, box, rtol=1e-5, atol=1e-8)
+
+    def test_box_importance_flux(self):
+        # Compare the incident flux (before volume scattering) for a rotated,
+        # translated non-cubic box. The lamp faces the box from an oblique angle.
+        from types import SimpleNamespace
+        import drjit as dr
+        import mitsuba as mi
+        from Render.volume_paths import _rectangle, _rectangle_box
+
+        layout = SimpleNamespace(
+            area_light_position=(5, 5, 7), area_light_target=(1, -1, 2),
+            area_light_up=(0, 1, 0), area_light_size=(3, 4),
+        )
+        box = (mi.ScalarTransform4f().translate([1, -1, 2])
+               @ mi.ScalarTransform4f().rotate([0, 0, 1], 20)
+               @ mi.ScalarTransform4f().scale([4, 2, 3])
+               @ mi.ScalarTransform4f().translate([-.5, -.5, -.5]))
+        transform, inverse = mi.Transform4f(box), mi.Transform4f(box.inverse())
+        sampler = mi.load_dict({"type": "independent"})
+        sampler.seed(43, 1 << 20)
+        _, _, baseline = _rectangle(sampler, layout, 1., inverse, 1.)
+        p, d, flux = _rectangle_box(sampler, layout, 1., inverse, transform, 24., 1.)
+        self.assertTrue(dr.all(dr.all((p >= 0) & (p <= 1))))
+        self.assertTrue(dr.all(dr.any((p == 0) | (p == 1))))
+        self.assertTrue(dr.all(dr.abs(dr.norm(d) - 1) < 1e-5))
+        self.assertTrue(dr.all(dr.isfinite(flux) & (flux > 0)))
+        self.assertAlmostEqual(float((dr.mean(flux) / dr.mean(baseline))[0]), 1., delta=.035)
 
     def test_translation_preserves_rectangle_shadow_direction(self):
         # Move emitter, camera and optically thick cube together. Treating a

@@ -48,6 +48,10 @@ class UnlitMeshTest(unittest.TestCase):
             integrator="unlit", max_depth=12, show_emitters=False,
         )
 
+    def test_non_square_spp(self):
+        with patch("sys.argv", ["render_mesh", "--spp", "37"]):
+            self.assertEqual(renderer.parse_args().spp, 37)
+
     def render(self, config=None):
         scene, sensor, _ = renderer.build_scene(
             self.args, self.root / "scene.json", config or self.config

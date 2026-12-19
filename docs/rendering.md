@@ -2,7 +2,7 @@
 
 请从仓库根目录运行下列命令。
 
-所有脚本均可通过 `uv run` 直接执行。渲染脚本使用 Mitsuba 的 `ldsampler`；`--spp` 必须同时是完全平方数和 2 的幂，例如 `4`、`16`、`64`、`256` 或 `1024`。
+所有脚本均可通过 `uv run` 直接执行。网格和体素渲染均固定使用 Mitsuba 的 `independent` 独立随机采样器。`--spp` 可设为任意正整数，例如 `1`、`32`、`100` 或 `128`。
 
 ## 表面网格渲染（OBJ/GLB）
 
@@ -169,6 +169,25 @@ done
 - 每视角每波段发射 `width × height × spp` 条路径，正向**不保证每个像素收到相同数量的贡献**。例如 1024²、256 spp 对应每波段 268,435,456 条。噪声与反向模式不同。比较亮度时保持场景一致；有自动测光的场景可给两次渲染都加 `--no-auto-meter`。
 - 目前只支持 `null` 外边界、隐藏直接可见光源，以及单一均匀环境光或单个外置矩形面光源。不要加 `--boundary-ior`。只统计至少一次体散射的路径，因此 `--max-depth 1` 为黑图，`--max-depth 2` 仅含单散射。多视角逐视角追踪，共用体素网格。
 - CUDA 数值测试：`RUN_FORWARD_CUDA_TESTS=1 uv run python -m unittest discover -s tests -p 'test_forward_volume.py'`。
+
+### 正向面光源重要性采样
+
+选面概率、面积到立体角的换元、通量补偿和验证方法见[面光源重要性采样：如何保持光照积分不变](importance-sampling.md)。
+
+`--integrator forward` 遇到矩形面光源时默认使用 `--emission-sampling box`，将发射方向集中到体素包围盒。显式指定 `--emission-sampling cosine` 可切回余弦半球发射。均匀环境光和逆向追踪不受此默认值影响。两种采样方法对照时应关闭自动测光并固定灯强：
+
+```bash
+for sampling in cosine box; do
+  uv run Render/render_voxel.py --integrator forward --hide-emitters \
+    --camera-light --no-auto-meter --emission-sampling "$sampling" \
+    --width 512 --height 512 --spp 256 --seed 61000 \
+    --output-dir "outputs/forward_$sampling"
+done
+```
+
+从矩形灯面均匀取点后，`box` 在该点可见的盒面中按 `Aᵢ hᵢ` 选面（面积乘灯点到面的垂距），再在选中的面内均匀采点。令 `S = Σ Aᵢ hᵢ`，两点相距 `r`，则方向 PDF 为 `r³/S`，每条发射路径携带的通量权重为 `L × 灯面积 × max(0, cos θ灯) × S/r³`。背向灯的方向贡献为零；灯点落在包围盒内部或边界时退回余弦发射。
+
+`metadata.json` 的 `lighting.emission_sampling` 记录使用的发射策略。盒面采样避免了许多未命中包围盒的路径，但盒内仍可能是空气。更多路径进入介质会增加每条路径的平均计算量，建议用多种子的方差和耗时一起评估，而非只看固定 spp 的用时。
 
 ### 随相机面光源和自动测光
 

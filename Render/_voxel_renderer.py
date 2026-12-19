@@ -23,13 +23,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 VARIANT = "cuda_ad_mono"
-SAMPLER_TYPE = "ldsampler"
+SAMPLER_TYPE = "independent"
 HG_G = 0.4
 DEFAULT_XY_DPI = 300.0
 DEFAULT_LAYER_THICKNESS_UM = 14.0
 mi.set_variant(VARIANT)
 
 from Render.metering import meter_light  # noqa: E402
+from Render.volume_paths import emission_strategy, trace_band  # noqa: E402
 from Render.scene_layout import (  # noqa: E402
     euler_rotation_matrix_xyz,
     load_scene_layout,
@@ -283,10 +284,17 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=61000)
     parser.add_argument("--width", type=int, default=512)
     parser.add_argument("--height", type=int, default=512)
-    parser.add_argument("--spp", type=int, default=64)
+    parser.add_argument(
+        "--spp", type=int, default=64,
+        help="Samples per pixel per wavelength; any positive integer (default: %(default)s)",
+    )
     parser.add_argument(
         "--integrator", choices=("prbvolpath", "forward", "backward"), default="prbvolpath",
         help="Mitsuba PRBVolPath (default), or custom light (forward) / camera (backward) paths",
+    )
+    parser.add_argument(
+        "--emission-sampling", choices=("cosine", "box"),
+        help="Forward rectangle emission: box importance sampling (default) or cosine hemisphere",
     )
     parser.add_argument("--max-depth", type=int, default=12)
     parser.add_argument(
@@ -342,14 +350,10 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         parser.error("--boundary-ior must be finite and greater than 1")
     if args.integrator != "prbvolpath" and (args.boundary_ior is not None or not args.hide_emitters):
         parser.error(f"{args.integrator} requires --hide-emitters and a null boundary (omit --boundary-ior)")
+    if args.emission_sampling == "box" and args.integrator != "forward":
+        parser.error("--emission-sampling box requires --integrator forward")
     if args.seed < 0:
         parser.error("--seed must be non-negative")
-    spp_root = math.isqrt(args.spp)
-    if spp_root * spp_root != args.spp or args.spp & (args.spp - 1):
-        parser.error(
-            "ldsampler spp must be a perfect square and a power of two "
-            "(for example 4, 16, 64, 256, or 1024)"
-        )
     return args
 
 
@@ -780,10 +784,9 @@ def render_mono_bands(
         for start, (group, sensor) in enumerate(zip(groups, sensors, strict=True)):
             layout = group[0]
             if args.integrator != "prbvolpath":
-                from Render.volume_paths import trace_band
                 array = trace_band(
                     args, grid, layer_scene, materials, band_index, layout, sensor,
-                    largest_extent, float(D65_BAND_AVERAGES[band_index]), HG_G, SAMPLER_TYPE,
+                    largest_extent, float(D65_BAND_AVERAGES[band_index]), HG_G,
                 )
             else:
                 scene = build_band_scene(
@@ -902,6 +905,8 @@ def render_spectrum(
         item.area_light_position is not None and item.environment_d65_scale for item in layouts
     ):
         raise ValueError(f"{args.integrator} supports a single rectangle or constant environment, not both")
+    if args.emission_sampling == "box" and any(item.area_light_position is None for item in layouts):
+        raise ValueError("--emission-sampling box requires a rectangle light")
     validate_batch_layouts(layouts, scene_paths)
     view_names = make_view_names(scene_paths)
     view_count = len(layouts)
@@ -978,6 +983,8 @@ def write_render_results(
             "auto_meter": layout.auto_meter and not args.no_auto_meter,
             "gain": 1.0,
         }
+        if args.integrator == "forward":
+            info["emission_sampling"] = emission_strategy(layout, args.emission_sampling)
         if info["auto_meter"]:
             info.update(meter_light(xyz[i], linear_srgb[i]))
             gain = info["gain"]
