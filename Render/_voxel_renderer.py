@@ -29,6 +29,9 @@ DEFAULT_XY_DPI = 300.0
 DEFAULT_LAYER_THICKNESS_UM = 14.0
 mi.set_variant(VARIANT)
 
+from Render.checkpoints import (  # noqa: E402
+    intermediate_spp, merge_checkpoint, render_progressive, sample_batches,
+)
 from Render.metering import meter_light  # noqa: E402
 from Render.volume_paths import trace_band  # noqa: E402
 from Render.scene_layout import (  # noqa: E402
@@ -289,6 +292,10 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         help="Samples per pixel per wavelength; any positive integer (default: %(default)s)",
     )
     parser.add_argument(
+        "--spp-checkpoints", type=int, nargs="+", metavar="N",
+        help="Optional cumulative SPP levels (1..--spp); save only linear RGB EXR at intermediate levels",
+    )
+    parser.add_argument(
         "--integrator", choices=("prbvolpath", "forward", "backward"), default="prbvolpath",
         help="Mitsuba PRBVolPath (default), or custom light (forward) / camera (backward) paths",
     )
@@ -348,6 +355,10 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         parser.error(f"{args.integrator} requires --hide-emitters and a null boundary (omit --boundary-ior)")
     if args.seed < 0:
         parser.error("--seed must be non-negative")
+    try:
+        args.spp_checkpoints = intermediate_spp(args.spp_checkpoints, args.spp)
+    except ValueError as exc:
+        parser.error(str(exc))
     return args
 
 
@@ -863,16 +874,26 @@ def save_results(
         "batch_view_index": batch_view_index,
         "batch_view_count": batch_view_count,
         "fixed_wavelength_count": len(wavelengths),
-        "render_count_per_band": 1,
+        "render_count_per_band": 1 + len(args.spp_checkpoints or []),
         "seed": args.seed,
         "spp": args.spp,
         "hide_emitters": args.hide_emitters,
         "aggregation": "none",
     }
+    if args.spp_checkpoints:
+        metadata.update(checkpoint_metadata(args))
     (output / "metadata.json").write_text(
         json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
     )
     return png
+
+
+def checkpoint_metadata(args: argparse.Namespace) -> dict:
+    return {
+        "aggregation": "spp_weighted_mean",
+        "spp_checkpoints": args.spp_checkpoints,
+        "spp_batches": sample_batches(args),
+    }
 
 
 def make_view_names(paths: list[Path]) -> list[str]:
@@ -887,6 +908,8 @@ def make_view_names(paths: list[Path]) -> list[str]:
 def render_spectrum(
     args: argparse.Namespace,
     band_indices: tuple[int, ...] | None = None,
+    *,
+    save_rgb=None,
 ) -> tuple[np.ndarray, dict]:
     if mi.variant() != VARIANT:
         raise RuntimeError(f"expected Mitsuba variant {VARIANT}, got {mi.variant()}")
@@ -920,17 +943,36 @@ def render_spectrum(
     cameras = [camera_metadata(item) for item in layouts]
     batch = view_count > 1 and not layout.camera_light and args.integrator == "prbvolpath"
     sensor_type = "batch" if batch else "perspective"
+    batch_count = 1 + len(args.spp_checkpoints or [])
     print(
         f"Mitsuba {mi.__version__}, variant={mi.variant()}, "
         f"integrator={args.integrator}, sensor={sensor_type}, views={view_count}, "
-        f"{len(D65_BAND_AVERAGES) if band_indices is None else len(band_indices)} mono bands, one render per band, "
+        f"{len(D65_BAND_AVERAGES) if band_indices is None else len(band_indices)} mono bands, "
+        f"{batch_count} SPP batch(es) per band, "
         f"seed={args.seed}, spp={args.spp}", flush=True,
     )
 
-    radiance, band_records = render_mono_bands(
-        args, grid, boundary_to_world, layer_scene, materials, layouts,
-        largest_extent, band_indices,
-    )
+    def render_batch(batch_args):
+        return render_mono_bands(
+            batch_args, grid, boundary_to_world, layer_scene, materials, layouts,
+            largest_extent, band_indices,
+        )
+
+    wavelengths = materials[0].wavelengths_nm
+    # Use unit D65 as the display reference when only the area light is on.
+    reference_white = D65_BAND_AVERAGES * (layout.environment_d65_scale or 1.0)
+    if args.spp_checkpoints:
+        if save_rgb is None:
+            raise ValueError("SPP checkpoints require a linear RGB writer")
+        # Project unit spectra using all 31 wavelengths before selecting this
+        # worker's rows: trapezoidal integration on a subset would be wrong.
+        basis = spectral_radiance_to_xyz(wavelengths, np.eye(len(wavelengths)), reference_white)
+        weights = xyz_array_to_srgb(basis, apply_encoding=False, clip=False)
+        if band_indices is not None:
+            weights = weights[list(band_indices)]
+        radiance, band_records = render_progressive(args, render_batch, weights, save_rgb)
+    else:
+        radiance, band_records = render_batch(args)
     return radiance, {
         "scene_paths": scene_paths,
         "layouts": layouts,
@@ -938,10 +980,8 @@ def render_spectrum(
         "cameras": cameras,
         "sensor_type": sensor_type,
         "geometry": geometry,
-        "wavelengths": materials[0].wavelengths_nm,
-        # With the environment off, keep unit D65 as the display reference
-        # so area-light intensity controls exposure without a zero white point.
-        "reference_white": D65_BAND_AVERAGES * (layout.environment_d65_scale or 1.0),
+        "wavelengths": wavelengths,
+        "reference_white": reference_white,
         "bands": band_records,
     }
 
@@ -997,6 +1037,14 @@ def write_render_results(
     ):
         view_output = output if view_count == 1 else output / view_name
         view_output.mkdir(parents=True, exist_ok=True)
+        for spp in args.spp_checkpoints or ():
+            rgb = merge_checkpoint(
+                run["checkpoint_workers"], spp, view_index,
+                linear_srgb[view_index].shape, lighting[view_index]["gain"],
+            )
+            folder = view_output / f"spp_{spp:03d}"
+            folder.mkdir(exist_ok=True)
+            mi.Bitmap(rgb).write(str(folder / "linear_rgb.exr"))
         mono_path = view_output / "mono31_single_seed.npz"
         np.savez_compressed(
             mono_path,
@@ -1033,7 +1081,7 @@ def write_render_results(
             "mono31_npz": str(mono_path),
         }
 
-    calls = 1 if run["sensor_type"] == "batch" else view_count
+    calls = (1 if run["sensor_type"] == "batch" else view_count) * (1 + len(args.spp_checkpoints or []))
     experiment = {
         "prbvolpath": "PRBVolPath",
         "forward": "Forward volume light tracing",
@@ -1069,6 +1117,9 @@ def write_render_results(
         "rgb_png": str(png_paths[0]),
         "rgb_pngs": [str(path) for path in png_paths],
     }
+    if args.spp_checkpoints:
+        summary.update(checkpoint_metadata(args))
+        summary["experiment"] = f"{experiment}, progressive SPP, mono bands"
     if args.integrator == "forward":
         summary["emitted_paths_per_view_per_band"] = args.width * args.height * args.spp
         summary["sensor_connection"] = "pinhole, delta-tracked transmittance"

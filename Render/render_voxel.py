@@ -92,9 +92,13 @@ def render_worker(
     os.environ["CUDA_VISIBLE_DEVICES"] = device
     # A spawned worker imports Mitsuba only after masking the device list.
     from Render import _voxel_renderer
+    from Render.checkpoints import checkpoint_path
+
+    def save_rgb(spp, rgb):
+        np.save(checkpoint_path(output, spp), rgb, allow_pickle=False)
 
     print(f"CUDA device {device}: {len(bands)} wavelength bands", flush=True)
-    radiance, run = _voxel_renderer.render_spectrum(args, bands)
+    radiance, run = _voxel_renderer.render_spectrum(args, bands, save_rgb=save_rgb)
     np.save(output, radiance, allow_pickle=False)
     for record in run["bands"]:
         record["cuda_visible_device"] = device
@@ -152,18 +156,20 @@ def main() -> None:
             runs = [job.result() for job in jobs]
         radiance, records = merge_bands(list(zip(paths, runs, strict=True)), band_count)
 
-    run = {**runs[0], "bands": records}
-    _voxel_renderer.write_render_results(args, radiance, run, started, extra_metadata={
-        "execution": {1: "single_gpu", 2: "dual_gpu_wavelength_split"}.get(
-            device_count, "multi_gpu_wavelength_split",
-        ),
-        "gpu_count": device_count,
-        "cuda_devices": list(devices),
-        "gpu_band_assignments": [
-            {"cuda_visible_device": device, "band_indices": list(bands)}
-            for device, bands in zip(devices, assignments, strict=True)
-        ],
-    })
+        run = {**runs[0], "bands": records}
+        if args.spp_checkpoints:
+            run["checkpoint_workers"] = paths
+        _voxel_renderer.write_render_results(args, radiance, run, started, extra_metadata={
+            "execution": {1: "single_gpu", 2: "dual_gpu_wavelength_split"}.get(
+                device_count, "multi_gpu_wavelength_split",
+            ),
+            "gpu_count": device_count,
+            "cuda_devices": list(devices),
+            "gpu_band_assignments": [
+                {"cuda_visible_device": device, "band_indices": list(bands)}
+                for device, bands in zip(devices, assignments, strict=True)
+            ],
+        })
 
 
 if __name__ == "__main__":

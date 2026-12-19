@@ -127,7 +127,7 @@ uv run utility/view_voxel.py \
 `Render/render_voxel.py` 默认使用 `cuda_ad_mono + prbvolpath + hdrfilm` 渲染 4 bit 材料索引体素：
 
 - 固定渲染 400–700 nm、间隔 10 nm 的 31 个单色波段；
-- 每个波段使用同一个 seed 渲染一次，不进行多 seed 或 MAD 聚合；
+- 默认每个波段使用同一个 seed 渲染一次；指定 SPP 检查点后按增量分批渲染；
 - 默认 seed 为 `61000`，默认每波段 `64 spp`，默认分辨率为 `512 × 512`；
 - 默认关闭环境光，使用随相机移动的矩形 D65 面光源，每个视角独立自动测光；
 - 材料的光谱消光系数和反照率来自 `config/Material/`；
@@ -145,6 +145,36 @@ uv run Render/render_voxel.py \
   --width 512 \
   --height 512
 ```
+
+### 渐进式 SPP 检查点
+
+`--spp-checkpoints` 是可选参数，**默认不启用**。不传时只进行原有的单批渲染，不产生中间文件。指定时，`--spp` 仍是总采样预算，检查点是累计采样数。例如：
+
+```bash
+uv run Render/render_voxel.py --integrator backward --hide-emitters \
+  --width 512 --height 512 --spp 128 \
+  --spp-checkpoints 1 2 4 8 16 32 64 128 \
+  --output-dir outputs/progressive
+```
+
+每个中间检查点**只保存一个 float32 线性 RGB EXR**，不做 sRGB 编码或裁剪，不额外保存 PNG、光谱 NPZ 或逐样本数据。多视角时，以下结构分别位于各视角的输出目录内。
+
+```text
+outputs/progressive/
+├── spp_001/linear_rgb.exr   # 前 1 个样本的结果
+├── spp_002/linear_rgb.exr   # 前 2 个样本的累计均值
+├── …
+├── spp_064/linear_rgb.exr   # 前 64 个样本的累计均值
+├── linear_rgb.exr           # 最终 128 spp，不再重复写 spp_128/
+├── rgb.png
+├── spectral_rgb.npz
+└── …                        # 其余最终输出不变
+```
+
+- 检查点必须是 `1` 到 `--spp` 之间的整数，自动排序、去重。可以省略最终值；只指定最终值等同于不启用检查点。
+- 每批只计算新增路径，按样本数加权。例如 `--spp 10 --spp-checkpoints 2 7` 实际依次渲染 2、5、3 spp。总路径数不变，但分批调度和写盘会增加耗时。
+- 支持三个积分器及多 GPU。多卡分别计算各自波段的线性 RGB 贡献，再相加。自动测光只根据每个视角的最终结果计算一次，所有检查点沿用该视角的最终增益，故中间 EXR 在所有波段完成后统一写出。
+- 各批使用从 `--seed` 派生的不同随机序列；分批与单批的最终图像不保证逐像素一致。启用时，`run_metadata.json` 的 `spp_batches` 记录各批的增量、累计采样数和种子，`spp_checkpoints` 列出实际写出的中间级别。要复现实验，请保持检查点列表不变。
 
 ### 自定义正向和反向体积路径追踪
 
@@ -212,7 +242,7 @@ uv run Render/render_voxel.py --integrator forward --hide-emitters \
 
 ### 多视角光谱渲染
 
-重复传入 `--scene-config` 即可渲染多个视角。默认反向模式下，随相机光源需要为每个视角分别布灯，每个波段调用 N 次 `mi.render()`，同一 GPU 复用体素网格。固定照明使用 Mitsuba `batch` sensor，每个波段只调用一次：
+重复传入 `--scene-config` 即可渲染多个视角。默认反向模式下，随相机光源需要为每个视角分别布灯，每个采样批次、每个波段调用 N 次 `mi.render()`，同一 GPU 复用体素网格。固定照明使用 Mitsuba `batch` sensor，每批每波段只调用一次：
 
 ```bash
 uv run Render/render_voxel.py \
@@ -276,7 +306,7 @@ uv run Render/render_voxel.py --gpus 0 1 \
   --width 512 --height 512 --spp 64
 ```
 
-只传 `--gpus 0` 时，所有 31 个波段都在 GPU 0 上按原顺序渲染。传入多卡时，每张卡开启一个独立进程并交错分配波段；单视角和批量视角均可使用。每个波段仍使用同一 seed，合并按波长排序的辐射度后才转换为 sRGB。单卡与多卡的输出格式相同，`run_metadata.json` 记录 GPU 波段分配。若设置了 `CUDA_VISIBLE_DEVICES`，`--gpus` 按该列表内的序号选择。
+只传 `--gpus 0` 时，所有 31 个波段都在 GPU 0 上按原顺序渲染。传入多卡时，每张卡开启一个独立进程并交错分配波段；单视角和批量视角均可使用。同一采样批次内各波段使用相同 seed，最终图像在合并按波长排序的辐射度后转换为 sRGB。单卡与多卡的输出格式相同，`run_metadata.json` 记录 GPU 波段分配。若设置了 `CUDA_VISIBLE_DEVICES`，`--gpus` 按该列表内的序号选择。
 
 每张卡都必须能装下完整体素网格，双卡不会增加单个体数据可用的显存。低分辨率的小任务可能因进程启动和交换数据而更慢。
 

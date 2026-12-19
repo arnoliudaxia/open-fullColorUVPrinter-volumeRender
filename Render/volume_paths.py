@@ -196,8 +196,12 @@ def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent,
     groups = max(1, (1 << 22) // args.spp)
     for start in range(0, width * height, groups):
         size = min(groups, width * height - start) * args.spp
-        # Seed by the first pixel so a large path count cannot wrap the offset.
-        sampler.seed((args.seed + start) & 0xffffffff, size)
+        # Progressive batches have consecutive seeds. Interleave their waves
+        # so no two (batch, wave) pairs use the same independent stream.
+        offset = start
+        if args.spp_checkpoints:
+            offset = (start // groups) * (len(args.spp_checkpoints) + 1)
+        sampler.seed((args.seed + offset) & 0xffffffff, size)
         if not forward:
             camera_pixel = start + dr.arange(mi.UInt32, size) // args.spp
             xy = mi.Point2f(camera_pixel % width, camera_pixel // width)
