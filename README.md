@@ -61,6 +61,8 @@ uv run Render/render_voxel.py --scene-config outputs/camera.json \
 
 场景 JSON 不包含体素路径、材料映射、DPI、层厚或画幅。使用自己的模型时，取景和渲染要传入相同的数据与物理尺寸参数，并保持相同的宽高比。详见[网页调整体素视角](docs/rendering.md#网页调整体素视角)。
 
+默认体素照明为**相机背后的 D65 面光源，按视角自动测光**。旧场景的显式照明不变；用 `--camera-light` 覆盖旧设置，用 `--no-auto-meter` 关闭测光。比较不同材料时建议固定灯强。详见[光源与测光](docs/rendering.md#随相机面光源和自动测光)。
+
 ## 使用自己的体素数据
 
 - **材料映射**：渲染时要使用与生成 NPZ 时相同的映射。例如，白色在[默认映射](config/Material/material_index.json)中的索引为 `0`，在 [DIY 映射](config/Material/diy_material_index.json)中的索引为 `4`。渲染 DIY 转换器生成的 NPZ 时，请指定 `--material-map config/Material/diy_material_index.json`。
@@ -74,6 +76,7 @@ uv run Render/render_voxel.py --scene-config outputs/camera.json \
 .
 ├── Render/
 │   ├── scene_layout.py                    [模块] 读取并校验体素场景 JSON，处理相机、体积变换和光源配置。
+│   ├── metering.py                        [模块] 从前景亮度和高光计算光源增益。
 │   ├── render_voxel.py                    [入口] 默认用全部可见 GPU 渲染 31 个波段；支持手动选卡和多视角批处理，输出光谱和 sRGB 图像。
 │   ├── _voxel_renderer.py                 [模块] 读取材料索引与光谱、构建 Mitsuba 场景、渲染并导出结果。
 │   └── render_mesh.py                     [入口] 渲染 OBJ 纹理、顶点色或 GLB；默认直接输出底色，也可启用光照，并生成抗锯齿轮廓 mask。
@@ -102,5 +105,6 @@ uv run Render/render_voxel.py --scene-config outputs/camera.json \
 ## 文档
 
 - [渲染命令与输入输出](docs/rendering.md)
+- [从 GCVF 切片到光谱体渲染](docs/gcvf-rendering.md)
 - [DIY 打印机体素数据说明与三棱锥样例](docs/diy-printer-voxel-data.md)
 - [4 bit 体素 NPZ 格式与 PNG 切片转换](config/VOXEL_FORMAT.md)

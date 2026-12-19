@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -27,6 +27,19 @@ class SceneLayout:
     area_light_up: tuple[float, float, float] | None = None
     area_light_size: tuple[float, float] | None = None
     area_light_d65_scale: float = 0.0
+    camera_light: bool = False
+    auto_meter: bool = False
+
+    def __post_init__(self) -> None:
+        # Recompute the pose even when a caller moves the camera with replace().
+        if self.camera_light:
+            position = tuple(
+                p + 0.1 * (p - t)
+                for p, t in zip(self.camera_position, self.camera_target)
+            )
+            object.__setattr__(self, "area_light_position", position)
+            object.__setattr__(self, "area_light_target", self.camera_target)
+            object.__setattr__(self, "area_light_up", self.camera_up)
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {
@@ -47,7 +60,15 @@ class SceneLayout:
                 "scale": self.environment_d65_scale,
             },
         }
-        if self.area_light_position is not None:
+        if self.camera_light:
+            assert self.area_light_size is not None
+            result["area_light"] = {
+                "type": "camera_rectangle_d65",
+                "size": list(self.area_light_size),
+                "scale": self.area_light_d65_scale,
+                "auto_meter": self.auto_meter,
+            }
+        elif self.area_light_position is not None:
             result["area_light"] = {
                 "type": "rectangle_d65",
                 "position": list(self.area_light_position),
@@ -66,8 +87,24 @@ DEFAULT_SCENE_LAYOUT = SceneLayout(
     camera_target=(0.0, 0.0, 0.0),
     camera_up=(0.0, 0.0, 1.0),
     camera_fov_degrees=35.0,
-    environment_d65_scale=1.0,
+    environment_d65_scale=0.0,
+    area_light_size=(3.0, 3.0),
+    area_light_d65_scale=5.0,
+    camera_light=True,
+    auto_meter=True,
 )
+
+
+def with_camera_light(layout: SceneLayout) -> SceneLayout:
+    """Replace all illumination with the default camera-mounted D65 light."""
+    return replace(
+        layout,
+        environment_d65_scale=0.0,
+        area_light_size=DEFAULT_SCENE_LAYOUT.area_light_size,
+        area_light_d65_scale=DEFAULT_SCENE_LAYOUT.area_light_d65_scale,
+        camera_light=True,
+        auto_meter=True,
+    )
 
 
 def _vector3(value: object, label: str) -> tuple[float, float, float]:
@@ -82,7 +119,10 @@ def _vector3(value: object, label: str) -> tuple[float, float, float]:
 
 
 def _finite_float(value: object, label: str) -> float:
-    result = float(value)
+    try:
+        result = float(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{label} must be a number") from error
     if not math.isfinite(result):
         raise ValueError(f"{label} must be finite")
     return result
@@ -136,6 +176,13 @@ def validate_scene_layout(layout: SceneLayout) -> None:
         raise ValueError("camera.up must not be parallel to the viewing direction")
     if not 1.0 <= layout.camera_fov_degrees < 179.0:
         raise ValueError("camera.fov_degrees must be in [1, 179)")
+    if layout.camera_light:
+        if layout.environment_d65_scale != 0.0:
+            raise ValueError("environment.scale must be zero for camera_rectangle_d65")
+        if not 0.0 < layout.area_light_d65_scale < math.inf:
+            raise ValueError("area_light.scale must be positive for camera_rectangle_d65")
+        if not isinstance(layout.auto_meter, bool):
+            raise ValueError("area_light.auto_meter must be a boolean")
     if layout.environment_d65_scale < 0.0:
         raise ValueError("environment.scale must be non-negative")
     if layout.area_light_position is not None:
@@ -170,7 +217,7 @@ def scene_layout_from_dict(data: object) -> SceneLayout:
         )
     volume = data.get("volume")
     camera = data.get("camera")
-    environment = data.get("environment")
+    environment = data.get("environment", {"type": "constant_d65", "scale": 0.0})
     area_light = data.get("area_light")
     if not isinstance(volume, dict):
         raise ValueError("volume must be an object")
@@ -180,11 +227,6 @@ def scene_layout_from_dict(data: object) -> SceneLayout:
         raise ValueError("environment must be an object")
     if environment.get("type") != "constant_d65":
         raise ValueError("environment.type must be 'constant_d65'")
-    if area_light is not None:
-        if not isinstance(area_light, dict):
-            raise ValueError("area_light must be an object")
-        if area_light.get("type") != "rectangle_d65":
-            raise ValueError("area_light.type must be 'rectangle_d65'")
 
     layout = SceneLayout(
         volume_center=_vector3(volume.get("center"), "volume.center"),
@@ -201,32 +243,45 @@ def scene_layout_from_dict(data: object) -> SceneLayout:
         environment_d65_scale=_finite_float(
             environment.get("scale"), "environment.scale"
         ),
-        area_light_position=(
-            _vector3(area_light.get("position"), "area_light.position")
-            if area_light is not None
-            else None
-        ),
-        area_light_target=(
-            _vector3(area_light.get("target"), "area_light.target")
-            if area_light is not None
-            else None
-        ),
-        area_light_up=(
-            _vector3(area_light.get("up"), "area_light.up")
-            if area_light is not None
-            else None
-        ),
-        area_light_size=(
-            _vector2(area_light.get("size"), "area_light.size")
-            if area_light is not None
-            else None
-        ),
-        area_light_d65_scale=(
-            _finite_float(area_light.get("scale"), "area_light.scale")
-            if area_light is not None
-            else 0.0
-        ),
     )
+    if "environment" not in data and "area_light" not in data:
+        layout = with_camera_light(layout)
+    elif area_light is not None:
+        if not isinstance(area_light, dict):
+            raise ValueError("area_light must be an object")
+        if area_light.get("type") == "camera_rectangle_d65":
+            layout = replace(
+                layout,
+                camera_light=True,
+                auto_meter=area_light.get("auto_meter", True),
+                area_light_size=_vector2(
+                    area_light.get("size", DEFAULT_SCENE_LAYOUT.area_light_size),
+                    "area_light.size",
+                ),
+                area_light_d65_scale=_finite_float(
+                    area_light.get("scale", DEFAULT_SCENE_LAYOUT.area_light_d65_scale),
+                    "area_light.scale",
+                ),
+            )
+        elif area_light.get("type") == "rectangle_d65":
+            layout = replace(
+                layout,
+                area_light_position=_vector3(
+                    area_light.get("position"), "area_light.position"
+                ),
+                area_light_target=_vector3(
+                    area_light.get("target"), "area_light.target"
+                ),
+                area_light_up=_vector3(area_light.get("up"), "area_light.up"),
+                area_light_size=_vector2(area_light.get("size"), "area_light.size"),
+                area_light_d65_scale=_finite_float(
+                    area_light.get("scale"), "area_light.scale"
+                ),
+            )
+        else:
+            raise ValueError(
+                "area_light.type must be 'rectangle_d65' or 'camera_rectangle_d65'"
+            )
     validate_scene_layout(layout)
     return layout
 

@@ -33,6 +33,12 @@
   },
   "environment": {
     "type": "constant_d65",
-    "scale": 1.0
+    "scale": 0.0
+  },
+  "area_light": {
+    "type": "camera_rectangle_d65",
+    "size": [3.0, 3.0],
+    "scale": 5.0,
+    "auto_meter": true
   }
 }

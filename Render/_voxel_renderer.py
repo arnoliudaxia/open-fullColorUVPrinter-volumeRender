@@ -29,9 +29,11 @@ DEFAULT_XY_DPI = 300.0
 DEFAULT_LAYER_THICKNESS_UM = 14.0
 mi.set_variant(VARIANT)
 
+from Render.metering import meter_light  # noqa: E402
 from Render.scene_layout import (  # noqa: E402
     euler_rotation_matrix_xyz,
     load_scene_layout,
+    with_camera_light,
 )
 
 from utility.contact_sheet import save_contact_sheet  # noqa: E402
@@ -233,9 +235,17 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         action="append",
         type=Path,
         help=(
-            "Voxel scene layout. Repeat this option to render all views "
-            "simultaneously with Mitsuba's batch sensor."
+            "Voxel scene layout. Repeat to render multiple views; "
+            "camera lights follow each view individually."
         ),
+    )
+    parser.add_argument(
+        "--camera-light", action="store_true",
+        help="Replace scene lighting with the default auto-metered camera light",
+    )
+    parser.add_argument(
+        "--no-auto-meter", action="store_true",
+        help="Use the configured light scale without per-view metering",
     )
     parser.add_argument(
         "--material-map",
@@ -266,6 +276,10 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
     parser.add_argument("--height", type=int, default=512)
     parser.add_argument("--spp", type=int, default=64)
     parser.add_argument("--max-depth", type=int, default=12)
+    parser.add_argument(
+        "--boundary-ior", type=float,
+        help="Smooth dielectric on the entire voxel box, e.g. 1.5 (outside IOR 1; default: null)",
+    )
     parser.add_argument(
         "--hide-emitters",
         action="store_true",
@@ -309,6 +323,10 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
     invalid = [name for name, value in positive.items() if not math.isfinite(value) or value <= 0]
     if invalid:
         parser.error(f"these arguments must be positive: {', '.join(invalid)}")
+    if args.boundary_ior is not None and (
+        not math.isfinite(args.boundary_ior) or args.boundary_ior <= 1.0
+    ):
+        parser.error("--boundary-ior must be finite and greater than 1")
     if args.seed < 0:
         parser.error("--seed must be non-negative")
     spp_root = math.isqrt(args.spp)
@@ -430,6 +448,13 @@ def load_packed_voxels(
     return packed, shape, observed
 
 
+def boundary_bsdf(ior: float | None) -> dict:
+    """The box separates the bulk medium from air, not individual voxel pairs."""
+    if ior is None:
+        return {"type": "null"}
+    return {"type": "dielectric", "int_ior": ior, "ext_ior": 1.0}
+
+
 def prepare_geometry(
     args: argparse.Namespace,
     packed: np.ndarray,
@@ -513,7 +538,8 @@ def prepare_geometry(
         "layer_thickness_scene_units": layer_scene,
         "material_reference_layer_um": args.material_reference_layer_um,
         "material_reference_layer_scene_units": material_layer_scene,
-        "volume_boundary_bsdf": "null",
+        "volume_boundary_bsdf": boundary_bsdf(args.boundary_ior)["type"],
+        "volume_boundary_ior": args.boundary_ior,
     }
     return grid, boundary_to_world, material_layer_scene, metadata
 
@@ -521,16 +547,13 @@ def prepare_geometry(
 def validate_batch_layouts(layouts: list, paths: list[Path]) -> None:
     """Require every batched view to share volume and illumination settings."""
     reference = layouts[0]
-    vector_fields = (
-        "volume_center",
-        "volume_rotation_degrees_xyz",
-        "area_light_position",
-        "area_light_target",
-        "area_light_up",
-        "area_light_size",
-    )
+    vector_fields = ("volume_center", "volume_rotation_degrees_xyz", "area_light_size")
+    if not reference.camera_light:
+        vector_fields += ("area_light_position", "area_light_target", "area_light_up")
     scalar_fields = ("environment_d65_scale", "area_light_d65_scale")
     for layout, path in zip(layouts[1:], paths[1:], strict=True):
+        if layout.camera_light != reference.camera_light:
+            raise ValueError(f"{path}: cannot mix camera lights and fixed lighting")
         for field in vector_fields:
             expected = getattr(reference, field)
             observed = getattr(layout, field)
@@ -604,8 +627,7 @@ def make_sensor(
     args: argparse.Namespace,
     layouts: list,
     largest_extent: float,
-) -> tuple[mi.Sensor, list[dict[str, object]]]:
-    cameras = [camera_metadata(layout) for layout in layouts]
+) -> mi.Sensor:
     if len(layouts) == 1:
         description = perspective_description(
             args, layouts[0], largest_extent
@@ -621,7 +643,7 @@ def make_sensor(
             description[f"sensor_{view_index:03d}"] = perspective_description(
                 args, layout, largest_extent
             )
-    return mi.load_dict(description), cameras
+    return mi.load_dict(description)
 
 
 def build_band_scene(
@@ -670,7 +692,7 @@ def build_band_scene(
             "voxel_volume": {
                 "type": "cube",
                 "to_world": boundary_to_world,
-                "bsdf": {"type": "null"},
+                "bsdf": boundary_bsdf(args.boundary_ior),
                 "interior": {
                     "type": "heterogeneous",
                     "sigma_t": sigma_volume,
@@ -718,12 +740,15 @@ def render_mono_bands(
     boundary_to_world: mi.ScalarTransform4f,
     layer_scene: float,
     materials: list[Material],
-    layout,
-    sensor: mi.Sensor,
+    layouts: list,
     largest_extent: float,
-    view_count: int,
     band_indices: tuple[int, ...] | None = None,
 ) -> tuple[np.ndarray, list[dict[str, object]]]:
+    # A batch sensor can only see one shared scene. Moving the lamp requires
+    # distinct scenes, but all views can still share the GPU voxel grid.
+    view_count = len(layouts)
+    groups = [[layout] for layout in layouts] if layouts[0].camera_light else [layouts]
+    sensors = [make_sensor(args, group, largest_extent) for group in groups]
     wavelengths = materials[0].wavelengths_nm
     if band_indices is None:
         band_indices = tuple(range(len(wavelengths)))
@@ -736,26 +761,25 @@ def render_mono_bands(
     for slot, band_index in enumerate(band_indices):
         wavelength = wavelengths[band_index]
         band_started = time.perf_counter()
-        scene = build_band_scene(
-            args, grid, boundary_to_world, layer_scene, materials,
-            band_index, layout.environment_d65_scale, layout, largest_extent,
-        )
-        image = mi.render(scene, sensor=sensor, spp=args.spp, seed=args.seed)
-        dr.eval(image)
-        array = np.asarray(image, dtype=np.float32)
-        if array.ndim == 3 and array.shape[-1] == 1:
-            array = array[..., 0]
-        expected = (args.height, args.width * view_count)
-        if array.shape != expected or not np.all(np.isfinite(array)):
-            raise RuntimeError(
-                f"{wavelength:g} nm returned invalid batch image "
-                f"{array.shape}, expected {expected}"
+        for start, (group, sensor) in enumerate(zip(groups, sensors, strict=True)):
+            layout = group[0]
+            scene = build_band_scene(
+                args, grid, boundary_to_world, layer_scene, materials,
+                band_index, layout.environment_d65_scale, layout, largest_extent,
             )
-        # Mitsuba's batch sensor concatenates its sub-sensor films along X.
-        radiance[..., slot] = np.transpose(
-            array.reshape(args.height, view_count, args.width),
-            (1, 0, 2),
-        )
+            image = mi.render(scene, sensor=sensor, spp=args.spp, seed=args.seed)
+            dr.eval(image)
+            array = np.asarray(image, dtype=np.float32)
+            if array.ndim == 3 and array.shape[-1] == 1:
+                array = array[..., 0]
+            expected = (args.height, args.width * len(group))
+            if array.shape != expected or not np.all(np.isfinite(array)):
+                raise RuntimeError(f"{wavelength:g} nm: invalid image, expected {expected}")
+            # BatchSensor concatenates the sub-sensor films horizontally.
+            radiance[start:start + len(group), ..., slot] = np.transpose(
+                array.reshape(args.height, len(group), args.width), (1, 0, 2)
+            )
+            del image, scene
         elapsed = time.perf_counter() - band_started
         band_records.append(
             {
@@ -769,11 +793,10 @@ def render_mono_bands(
         )
         print(
             f"band {band_index + 1:02d}/31 {wavelength:3.0f} nm | "
-            f"views {view_count} batch | seed {args.seed} | "
+            f"views {view_count}, calls {len(groups)} | seed {args.seed} | "
             f"spp{args.spp} | {elapsed:.2f}s",
             flush=True,
         )
-        del image, scene
     return radiance, band_records
 
 
@@ -789,6 +812,8 @@ def save_results(
     scene_config: Path,
     batch_view_index: int,
     batch_view_count: int,
+    sensor_type: str,
+    lighting: dict,
 ) -> Path:
     output.mkdir(parents=True, exist_ok=True)
     mi.Bitmap(np.ascontiguousarray(linear_srgb.astype(np.float32))).write(
@@ -812,7 +837,8 @@ def save_results(
         "variant": VARIANT,
         "integrator": "prbvolpath",
         "sampler": SAMPLER_TYPE,
-        "sensor": "batch" if batch_view_count > 1 else "perspective",
+        "sensor": sensor_type,
+        "lighting": lighting,
         "scene_config": str(scene_config),
         "batch_view_index": batch_view_index,
         "batch_view_count": batch_view_count,
@@ -847,6 +873,8 @@ def render_spectrum(
 
     scene_paths = [path.resolve() for path in args.scene_configs]
     layouts = [load_scene_layout(path) for path in scene_paths]
+    if args.camera_light:
+        layouts = [with_camera_light(layout) for layout in layouts]
     validate_batch_layouts(layouts, scene_paths)
     view_names = make_view_names(scene_paths)
     view_count = len(layouts)
@@ -865,8 +893,8 @@ def render_spectrum(
     del packed
 
     largest_extent = float(geometry["largest_extent_scene_units"])
-    sensor, cameras = make_sensor(args, layouts, largest_extent)
-    sensor_type = "batch" if view_count > 1 else "perspective"
+    cameras = [camera_metadata(item) for item in layouts]
+    sensor_type = "batch" if view_count > 1 and not layout.camera_light else "perspective"
     print(
         f"Mitsuba {mi.__version__}, variant={mi.variant()}, "
         f"integrator=prbvolpath, sensor={sensor_type}, views={view_count}, "
@@ -875,17 +903,20 @@ def render_spectrum(
     )
 
     radiance, band_records = render_mono_bands(
-        args, grid, boundary_to_world, layer_scene, materials, layout, sensor,
-        largest_extent, view_count, band_indices,
+        args, grid, boundary_to_world, layer_scene, materials, layouts,
+        largest_extent, band_indices,
     )
     return radiance, {
         "scene_paths": scene_paths,
+        "layouts": layouts,
         "view_names": view_names,
         "cameras": cameras,
         "sensor_type": sensor_type,
         "geometry": geometry,
         "wavelengths": materials[0].wavelengths_nm,
-        "reference_white": D65_BAND_AVERAGES * float(layout.environment_d65_scale),
+        # With the environment off, keep unit D65 as the display reference
+        # so area-light intensity controls exposure without a zero white point.
+        "reference_white": D65_BAND_AVERAGES * (layout.environment_d65_scale or 1.0),
         "bands": band_records,
     }
 
@@ -904,6 +935,32 @@ def write_render_results(
     reference_white = run["reference_white"]
     xyz = spectral_radiance_to_xyz(wavelengths, radiance, reference_white)
     linear_srgb = xyz_array_to_srgb(xyz, apply_encoding=False, clip=False)
+    # With one lamp and no environment, radiance is linear in lamp power.
+    # Meter after merging GPUs so every wavelength gets the same gain.
+    lighting = []
+    for i, layout in enumerate(run["layouts"]):
+        info = {
+            "environment_scale": layout.environment_d65_scale,
+            "camera_light": layout.camera_light,
+            "position": layout.area_light_position,
+            "target": layout.area_light_target,
+            "up": layout.area_light_up,
+            "size": layout.area_light_size,
+            "base_scale": layout.area_light_d65_scale,
+            "auto_meter": layout.auto_meter and not args.no_auto_meter,
+            "gain": 1.0,
+        }
+        if info["auto_meter"]:
+            info.update(meter_light(xyz[i], linear_srgb[i]))
+            gain = info["gain"]
+            radiance[i] *= gain
+            xyz[i] *= gain
+            linear_srgb[i] *= gain
+        info["effective_scale"] = info["base_scale"] * info["gain"]
+        if info["auto_meter"]:
+            print(f'{view_names[i]}: auto meter {info["gain"]:.4g}x, '
+                  f'area light scale {info["effective_scale"]:.5g}')
+        lighting.append(info)
     display_srgb = xyz_array_to_srgb(xyz, apply_encoding=True, clip=True)
 
     view_outputs: dict[str, dict[str, str]] = {}
@@ -938,6 +995,8 @@ def write_render_results(
             scene_path,
             view_index,
             view_count,
+            run["sensor_type"],
+            lighting[view_index],
         )
         png_paths.append(png)
         view_outputs[view_name] = {
@@ -947,11 +1006,10 @@ def write_render_results(
             "mono31_npz": str(mono_path),
         }
 
+    calls = 1 if run["sensor_type"] == "batch" else view_count
     summary = {
-        "experiment": (
-            "PRBVolPath, single random seed, batched views, "
-            "one render per mono band"
-        ),
+        "experiment": "PRBVolPath, single random seed, mono bands",
+        "lighting_per_view": lighting,
         "source_voxel": str(args.voxel_npz.resolve()),
         "scene_config": str(scene_paths[0]),
         "scene_configs": [str(path) for path in scene_paths],
@@ -962,8 +1020,8 @@ def write_render_results(
         "sampler": SAMPLER_TYPE,
         "camera_source": "scene_config",
         "view_count": view_count,
-        "mitsuba_render_calls_per_band": 1,
-        "render_count_per_band": 1,
+        "mitsuba_render_calls_per_band": calls,
+        "render_count_per_band": calls,
         "seed": args.seed,
         "spp": args.spp,
         "aggregation": "none",
@@ -991,7 +1049,7 @@ def write_render_results(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
     print(
-        f"Done: rendered {view_count} view(s) with {len(wavelengths)} "
-        f"batched mono-band calls in {elapsed_seconds:.2f} s (total wall time) into {output}",
+        f"Done: rendered {view_count} view(s) with {len(wavelengths) * calls} "
+        f"mono-band calls in {elapsed_seconds:.2f} s (total wall time) into {output}",
         flush=True,
     )

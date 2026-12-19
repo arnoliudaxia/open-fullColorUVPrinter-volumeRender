@@ -129,7 +129,7 @@ uv run utility/view_voxel.py \
 - 固定渲染 400–700 nm、间隔 10 nm 的 31 个单色波段；
 - 每个波段使用同一个 seed 渲染一次，不进行多 seed 或 MAD 聚合；
 - 默认 seed 为 `61000`，默认每波段 `64 spp`，默认分辨率为 `512 × 512`；
-- 相机、体积变换、D65 环境光和可选矩形 D65 面光源来自场景 JSON；
+- 默认关闭环境光，使用随相机移动的矩形 D65 面光源，每个视角独立自动测光；
 - 材料的光谱消光系数和反照率来自 `config/Material/`；
 - 使用 `utility/color.py` 按 D65/CIE 将 31 波段辐射度转换为 sRGB。
 
@@ -146,7 +146,32 @@ uv run Render/render_voxel.py \
   --height 512
 ```
 
-重复传入 `--scene-config` 会启用 Mitsuba `batch` sensor，将多个视角在水平方向拼接后同时渲染。每个波长只调用一次 `mi.render()`，因此 6 个视角仍然只进行 31 次单色 batch 渲染，而不是 186 次独立渲染：
+### 随相机面光源和自动测光
+
+默认场景和网页取景器的默认模板采用以下配置。场景 JSON 同时省略 `environment`、`area_light` 时也使用此默认值：
+
+```json
+{
+  "environment": {"type": "constant_d65", "scale": 0},
+  "area_light": {
+    "type": "camera_rectangle_d65",
+    "size": [3, 3],
+    "scale": 5,
+    "auto_meter": true
+  }
+}
+```
+
+面光源位于相机后方，距相机为相机到目标距离的 10%，朝向和上方向与相机一致。宽、高各为体素包围盒最长边的 3 倍。该模式要求环境光为零。取景器导出的 JSON 只保存跟随规则，渲染时按最终机位计算灯的位置。
+
+- 老场景显式指定的环境光或固定 `rectangle_d65` 保持不变。加 `--camera-light` 可临时替换成默认随相机面光源，无需改原文件。
+- 自动测光在所有 GPU 的波段合并后执行。用每个视角中 Y > 0 的像素测光，目标是让 CIE Y 中位数达到 0.18，同时尽量让线性 RGB 最大通道的第 99 百分位不超过 0.98。取两者中较小的增益，限制在 1/16 到 16 倍；全黑时用 1 倍。
+- 关闭环境光时用单位 D65 作参考白。单灯照明时辐射度正比于灯强，因此将 31 波段统一乘以一个增益即可，无需额外试渲。NPZ、EXR、PNG 都反映调整后的灯强。每个视角的 `metadata.json` 中的 `lighting` 和汇总的 `run_metadata.json` 中的 `lighting_per_view` 记录基础强度、测光增益和等效强度 `effective_scale`。
+- 测光会把纯白或纯黑物体往中灰调整。需要比较材料或保持序列亮度一致时，用 `--no-auto-meter` 或将 `auto_meter` 设为 `false`，并固定 `scale`。如需复现一次测光结果，可将其 `effective_scale` 填入场景的 `scale`，关闭测光，不再传 `--camera-light`。
+
+### 多视角光谱渲染
+
+重复传入 `--scene-config` 即可渲染多个视角。随相机光源需要为每个视角分别布灯，每个波段调用 N 次 `mi.render()`，同一 GPU 复用体素网格。固定照明仍使用 Mitsuba `batch` sensor，每个波段只调用一次：
 
 ```bash
 uv run Render/render_voxel.py \
@@ -158,7 +183,7 @@ uv run Render/render_voxel.py \
   --width 256 --height 256 --spp 64
 ```
 
-多视角输出写入以场景配置文件名命名的子目录，例如 `batch_views/view_00/`。所有 batch 布局必须具有相同的体积、环境光和面光源设置，只允许相机不同。
+多视角输出写入以场景配置文件名命名的子目录，例如 `batch_views/view_00/`。所有视角必须使用相同的体积、照明模式和基础光源参数。随相机光源的位姿和测光增益可随视角变化。
 
 输入 NPZ 必须包含：
 
@@ -195,6 +220,12 @@ Lz = Z × layer_thickness_um / 1000
 
 可用 `--max-depth` 设置路径深度。使用 `--hide-emitters` 可隐藏相机直接看到的环境光或面光源，但光源仍会继续照亮体素。
 
+### 透明树脂与玻璃外边界
+
+默认体素包围盒使用 `null` BSDF，不发生表面反射或折射。若透明树脂填满整个长方体的剩余空间，可传入 `--boundary-ior 1.50`，让六个外表面使用光滑玻璃（Mitsuba `dielectric`），模拟菲涅耳反射、折射和全反射。外部折射率为 1，内部折射率需为大于 1 的有限值；1.50 是示例值，不是 VeroClear 实测数据。
+
+体内吸收和散射仍由各材料 CSV 控制。例如理想 VeroClear 可使用独立的 `transparent` 索引，并在 `transparent.csv` 中将所有波段的 `sigma_t_per_layer` 和 `albedo` 设为 0。彩色体素仍用各自的光谱。玻璃只作用于**整个包围盒**，不会在树脂与彩色体素之间生成界面。若物体周围是空气而不是透明树脂，启用此选项会额外引入长方体玻璃界面。
+
 ### 自动或手动选择 GPU
 
 统一使用 `Render/render_voxel.py`。不传 `--gpus` 时自动使用所有 CUDA 可见设备（最多 31 张，每张至少一个波段）。也可用 `--gpus` 手动指定 1–4 个不同的 GPU 编号。例如：
@@ -219,6 +250,6 @@ uv run Render/render_voxel.py --gpus 0 1 \
 | `metadata.json` | 相机和核心渲染设置 |
 | `run_metadata.json` | 输入、几何、逐波段耗时、总耗时 `elapsed_seconds` 和完整运行参数 |
 
-单视角时这些文件直接写入 `--output-dir`。batch 多视角时，每个视角写入独立子目录，渲染结束后按 `--scene-config` 的传入顺序生成带视角标签的 `--output-dir/contact_sheet.png`，并在 `--output-dir/run_metadata.json` 保存整批视角的汇总信息。
+单视角时这些文件直接写入 `--output-dir`。多视角时，每个视角写入独立子目录，渲染结束后按 `--scene-config` 的传入顺序生成带视角标签的 `--output-dir/contact_sheet.png`，并在 `--output-dir/run_metadata.json` 保存整批视角的汇总信息。
 
 结束时会打印总墙钟耗时（秒），与 `run_metadata.json` 的 `elapsed_seconds` 对应。它包含 CUDA 初始化、渲染、波段合并、结果写盘及多视角拼图，不是各 GPU 耗时之和。
