@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "coordinate_space": "largest_extent",
+  "volume": {
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "rotation_degrees_xyz": [
+      0,
+      -180,
+      0
+    ]
+  },
+  "camera": {
+    "position": [
+      0.5780112763672319,
+      0.9411339673683319,
+      1.718989899041985
+    ],
+    "target": [
+      -0.045,
+      0,
+      0.035
+    ],
+    "up": [
+      0.949238451822713,
+      -0.21109461072510016,
+      -0.23320683288453942
+    ],
+    "fov_degrees": 35
+  },
+  "environment": {
+    "type": "constant_d65",
+    "scale": 0
+  },
+  "area_light": {
+    "type": "camera_rectangle_d65",
+    "size": [
+      3,
+      3
+    ],
+    "scale": 5,
+    "auto_meter": false
+  }
+}

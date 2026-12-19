@@ -1,0 +1,30 @@
+{
+  "area_forward": {
+    "paths": 268435456,
+    "enter_box": 11553369,
+    "real_extinction": 5613407,
+    "enter_fraction": 0.043039653450250626,
+    "real_fraction": 0.020911570638418198
+  },
+  "forward": {
+    "paths": 268435456,
+    "enter_box": 268435456,
+    "real_extinction": 121388442,
+    "enter_fraction": 1.0,
+    "real_fraction": 0.45220718532800674
+  },
+  "backward": {
+    "paths": 268435456,
+    "enter_box": 167834750,
+    "real_extinction": 85930984,
+    "enter_fraction": 0.6252331659197807,
+    "real_fraction": 0.32011786103248596
+  },
+  "area_forward_box": {
+    "paths": 268435456,
+    "enter_box": 268435456,
+    "real_extinction": 110897269,
+    "enter_fraction": 1.0,
+    "real_fraction": 0.41312452033162117
+  }
+}

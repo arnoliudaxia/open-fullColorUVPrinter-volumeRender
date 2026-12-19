@@ -1,0 +1,12 @@
+# Keep only the compact report, reviewed previews and summaries in this archive.
+*
+!.gitignore
+!README.md
+!run_single_gpu.py
+!config/
+!config/*.json
+!figures/
+!figures/*.webp
+!results/
+!results/*.csv
+!results/*.json

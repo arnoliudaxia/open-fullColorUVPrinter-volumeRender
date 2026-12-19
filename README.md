@@ -93,6 +93,7 @@ uv run Render/render_voxel.py --scene-config outputs/camera.json \
 │   ├── Material/                          材料索引映射及各材料的光谱 CSV。
 │   └── Scene/                             体素场景布局配置。
 ├── Data/                                  本地数据目录，不随仓库分发；DIY 三棱锥样例需自行准备。
+├── Experiment/                            实验报告、汇总指标、配置和压缩对比图。
 ├── examples/
 │   ├── ColorWheelSaturated/               默认网格渲染样例：OBJ、贴图和场景 JSON。
 │   ├── Part0OnWhiteNoBlack/               默认体素渲染样例：材料索引 NPZ 和场景 JSON。
@@ -108,6 +109,7 @@ uv run Render/render_voxel.py --scene-config outputs/camera.json \
 ## 文档
 
 - [渲染命令与输入输出](docs/rendering.md)
+- [变色龙 vox4：单卡耗时、采样器和重要性采样对照实验](Experiment/chameleon-vox4/README.md)
 - [从 GCVF 切片到光谱体渲染](docs/gcvf-rendering.md)
 - [DIY 打印机体素数据说明与三棱锥样例](docs/diy-printer-voxel-data.md)
 - [4 bit 体素 NPZ 格式与 PNG 切片转换](config/VOXEL_FORMAT.md)
