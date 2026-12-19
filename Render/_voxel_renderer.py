@@ -157,6 +157,11 @@ class PackedMaterialGrid:
             + row_z[2] * point.z
             + row_z[3],
         )
+        return self.local_voxel_coordinates(local)
+
+    def local_voxel_coordinates(
+        self, local: mi.Point3f,
+    ) -> tuple[mi.UInt32, mi.UInt32, mi.UInt32]:
         ix = mi.UInt32(dr.clip(dr.floor(local.x * self.nx), 0, self.nx - 1))
         iy = mi.UInt32(dr.clip(dr.floor(local.y * self.ny), 0, self.ny - 1))
         iz = mi.UInt32(dr.clip(dr.floor(local.z * self.nz), 0, self.nz - 1))
@@ -167,7 +172,11 @@ class PackedMaterialGrid:
         point: mi.Point3f,
         active: mi.Bool | bool = True,
     ) -> mi.UInt32:
-        ix, iy, iz = self.voxel_coordinates(point, active)
+        return self.lookup_indices(*self.voxel_coordinates(point, active), active)
+
+    def lookup_indices(
+        self, ix: mi.UInt32, iy: mi.UInt32, iz: mi.UInt32, active: mi.Bool | bool,
+    ) -> mi.UInt32:
         offset = (iz * self.ny + iy) * self.packed_x + (ix >> 1)
         packed_value = mi.UInt32(
             dr.gather(mi.UInt8, self.data, offset, active)
@@ -275,6 +284,10 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
     parser.add_argument("--width", type=int, default=512)
     parser.add_argument("--height", type=int, default=512)
     parser.add_argument("--spp", type=int, default=64)
+    parser.add_argument(
+        "--integrator", choices=("prbvolpath", "forward", "backward"), default="prbvolpath",
+        help="Mitsuba PRBVolPath (default), or custom light (forward) / camera (backward) paths",
+    )
     parser.add_argument("--max-depth", type=int, default=12)
     parser.add_argument(
         "--boundary-ior", type=float,
@@ -327,6 +340,8 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         not math.isfinite(args.boundary_ior) or args.boundary_ior <= 1.0
     ):
         parser.error("--boundary-ior must be finite and greater than 1")
+    if args.integrator != "prbvolpath" and (args.boundary_ior is not None or not args.hide_emitters):
+        parser.error(f"{args.integrator} requires --hide-emitters and a null boundary (omit --boundary-ior)")
     if args.seed < 0:
         parser.error("--seed must be non-negative")
     spp_root = math.isqrt(args.spp)
@@ -747,7 +762,8 @@ def render_mono_bands(
     # A batch sensor can only see one shared scene. Moving the lamp requires
     # distinct scenes, but all views can still share the GPU voxel grid.
     view_count = len(layouts)
-    groups = [[layout] for layout in layouts] if layouts[0].camera_light else [layouts]
+    separate = layouts[0].camera_light or args.integrator != "prbvolpath"
+    groups = [[layout] for layout in layouts] if separate else [layouts]
     sensors = [make_sensor(args, group, largest_extent) for group in groups]
     wavelengths = materials[0].wavelengths_nm
     if band_indices is None:
@@ -763,13 +779,21 @@ def render_mono_bands(
         band_started = time.perf_counter()
         for start, (group, sensor) in enumerate(zip(groups, sensors, strict=True)):
             layout = group[0]
-            scene = build_band_scene(
-                args, grid, boundary_to_world, layer_scene, materials,
-                band_index, layout.environment_d65_scale, layout, largest_extent,
-            )
-            image = mi.render(scene, sensor=sensor, spp=args.spp, seed=args.seed)
-            dr.eval(image)
-            array = np.asarray(image, dtype=np.float32)
+            if args.integrator != "prbvolpath":
+                from Render.volume_paths import trace_band
+                array = trace_band(
+                    args, grid, layer_scene, materials, band_index, layout, sensor,
+                    largest_extent, float(D65_BAND_AVERAGES[band_index]), HG_G, SAMPLER_TYPE,
+                )
+            else:
+                scene = build_band_scene(
+                    args, grid, boundary_to_world, layer_scene, materials,
+                    band_index, layout.environment_d65_scale, layout, largest_extent,
+                )
+                image = mi.render(scene, sensor=sensor, spp=args.spp, seed=args.seed)
+                dr.eval(image)
+                array = np.asarray(image, dtype=np.float32)
+                del image, scene
             if array.ndim == 3 and array.shape[-1] == 1:
                 array = array[..., 0]
             expected = (args.height, args.width * len(group))
@@ -779,7 +803,6 @@ def render_mono_bands(
             radiance[start:start + len(group), ..., slot] = np.transpose(
                 array.reshape(args.height, len(group), args.width), (1, 0, 2)
             )
-            del image, scene
         elapsed = time.perf_counter() - band_started
         band_records.append(
             {
@@ -835,7 +858,7 @@ def save_results(
     metadata = {
         **camera,
         "variant": VARIANT,
-        "integrator": "prbvolpath",
+        "integrator": args.integrator,
         "sampler": SAMPLER_TYPE,
         "sensor": sensor_type,
         "lighting": lighting,
@@ -875,6 +898,10 @@ def render_spectrum(
     layouts = [load_scene_layout(path) for path in scene_paths]
     if args.camera_light:
         layouts = [with_camera_light(layout) for layout in layouts]
+    if args.integrator != "prbvolpath" and any(
+        item.area_light_position is not None and item.environment_d65_scale for item in layouts
+    ):
+        raise ValueError(f"{args.integrator} supports a single rectangle or constant environment, not both")
     validate_batch_layouts(layouts, scene_paths)
     view_names = make_view_names(scene_paths)
     view_count = len(layouts)
@@ -894,10 +921,11 @@ def render_spectrum(
 
     largest_extent = float(geometry["largest_extent_scene_units"])
     cameras = [camera_metadata(item) for item in layouts]
-    sensor_type = "batch" if view_count > 1 and not layout.camera_light else "perspective"
+    batch = view_count > 1 and not layout.camera_light and args.integrator == "prbvolpath"
+    sensor_type = "batch" if batch else "perspective"
     print(
         f"Mitsuba {mi.__version__}, variant={mi.variant()}, "
-        f"integrator=prbvolpath, sensor={sensor_type}, views={view_count}, "
+        f"integrator={args.integrator}, sensor={sensor_type}, views={view_count}, "
         f"{len(D65_BAND_AVERAGES) if band_indices is None else len(band_indices)} mono bands, one render per band, "
         f"seed={args.seed}, spp={args.spp}", flush=True,
     )
@@ -1007,20 +1035,25 @@ def write_render_results(
         }
 
     calls = 1 if run["sensor_type"] == "batch" else view_count
+    experiment = {
+        "prbvolpath": "PRBVolPath",
+        "forward": "Forward volume light tracing",
+        "backward": "Backward volume camera tracing",
+    }[args.integrator]
     summary = {
-        "experiment": "PRBVolPath, single random seed, mono bands",
+        "experiment": f"{experiment}, single random seed, mono bands",
         "lighting_per_view": lighting,
         "source_voxel": str(args.voxel_npz.resolve()),
         "scene_config": str(scene_paths[0]),
         "scene_configs": [str(path) for path in scene_paths],
         "mitsuba_version": mi.__version__,
         "variant": VARIANT,
-        "integrator": "prbvolpath",
+        "integrator": args.integrator,
         "sensor": run["sensor_type"],
         "sampler": SAMPLER_TYPE,
         "camera_source": "scene_config",
         "view_count": view_count,
-        "mitsuba_render_calls_per_band": calls,
+        "mitsuba_render_calls_per_band": calls if args.integrator == "prbvolpath" else 0,
         "render_count_per_band": calls,
         "seed": args.seed,
         "spp": args.spp,
@@ -1037,6 +1070,12 @@ def write_render_results(
         "rgb_png": str(png_paths[0]),
         "rgb_pngs": [str(path) for path in png_paths],
     }
+    if args.integrator == "forward":
+        summary["emitted_paths_per_view_per_band"] = args.width * args.height * args.spp
+        summary["sensor_connection"] = "pinhole, delta-tracked transmittance"
+    elif args.integrator == "backward":
+        summary["camera_paths_per_view_per_band"] = args.width * args.height * args.spp
+        summary["light_connection"] = "next-event estimation, delta-tracked transmittance"
     if extra_metadata is not None:
         summary.update(extra_metadata)
     if view_count > 1:

@@ -124,7 +124,7 @@ uv run utility/view_voxel.py \
 
 ## 光谱体素渲染
 
-`Render/render_voxel.py` 使用 `cuda_ad_mono + prbvolpath + hdrfilm` 渲染 4 bit 材料索引体素：
+`Render/render_voxel.py` 默认使用 `cuda_ad_mono + prbvolpath + hdrfilm` 渲染 4 bit 材料索引体素：
 
 - 固定渲染 400–700 nm、间隔 10 nm 的 31 个单色波段；
 - 每个波段使用同一个 seed 渲染一次，不进行多 seed 或 MAD 聚合；
@@ -145,6 +145,30 @@ uv run Render/render_voxel.py \
   --width 512 \
   --height 512
 ```
+
+### 自定义正向和反向体积路径追踪
+
+| `--integrator` | 路径起点 | 每次体散射时的连接目标 |
+| --- | --- | --- |
+| `prbvolpath`（默认） | 相机 | Mitsuba 通用积分器的光源采样，支持玻璃外边界 |
+| `forward` | 光源 | 连接相机针孔，根据相机响应累加到投影像素 |
+| `backward` | 相机 | 采样光源，累加到发射射线的像素 |
+
+`forward` 和 `backward` 共用 `Render/volume_paths.py` 的 4 bit 体素查询、Woodcock 跟踪、HG 散射、俄罗斯轮盘赌以及 GPU 分批逻辑。两者均使用独立的消光采样估计连接段的透射率。不要将 `backward` 与 Mitsuba 的梯度反向传播混淆。以下示例分别渲染到不同目录：
+
+```bash
+for mode in forward backward; do
+  uv run Render/render_voxel.py --integrator "$mode" --hide-emitters \
+    --width 512 --height 512 --spp 256 --seed 61000 \
+    --output-dir "outputs/voxel_$mode"
+done
+```
+
+- 正向：均匀环境光按面积在包围盒六个面采样入射位置，按余弦分布采样朝内方向。矩形灯在灯面采样位置和余弦出射方向，未击中包围盒的粒子贡献为零。
+- 反向：每个像素在像素内抖动采样，生成透视射线。对均匀环境光，按 HG 相函数采样连接方向，相函数与采样概率密度相消。对矩形灯，在灯面均匀采点，计入面积、余弦和距离平方衰减。继续传播的方向另行采样，离开包围盒时不重复计入光源。
+- 每视角每波段发射 `width × height × spp` 条路径，正向**不保证每个像素收到相同数量的贡献**。例如 1024²、256 spp 对应每波段 268,435,456 条。噪声与反向模式不同。比较亮度时保持场景一致；有自动测光的场景可给两次渲染都加 `--no-auto-meter`。
+- 目前只支持 `null` 外边界、隐藏直接可见光源，以及单一均匀环境光或单个外置矩形面光源。不要加 `--boundary-ior`。只统计至少一次体散射的路径，因此 `--max-depth 1` 为黑图，`--max-depth 2` 仅含单散射。多视角逐视角追踪，共用体素网格。
+- CUDA 数值测试：`RUN_FORWARD_CUDA_TESTS=1 uv run python -m unittest discover -s tests -p 'test_forward_volume.py'`。
 
 ### 随相机面光源和自动测光
 
@@ -171,7 +195,7 @@ uv run Render/render_voxel.py \
 
 ### 多视角光谱渲染
 
-重复传入 `--scene-config` 即可渲染多个视角。随相机光源需要为每个视角分别布灯，每个波段调用 N 次 `mi.render()`，同一 GPU 复用体素网格。固定照明仍使用 Mitsuba `batch` sensor，每个波段只调用一次：
+重复传入 `--scene-config` 即可渲染多个视角。默认反向模式下，随相机光源需要为每个视角分别布灯，每个波段调用 N 次 `mi.render()`，同一 GPU 复用体素网格。固定照明使用 Mitsuba `batch` sensor，每个波段只调用一次：
 
 ```bash
 uv run Render/render_voxel.py \
