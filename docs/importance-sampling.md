@@ -2,7 +2,7 @@
 
 正向追踪时，可以让矩形面光源发出的光线集中射向体素包围盒，而不把灯变成聚光灯。关键是**改变抽样方向，同时用新的概率密度重新计算每条路径的通量权重**。如果只把方向改为朝向模型，仍沿用原来的权重，就会把原本射向其他方向的能量也算到模型上。
 
-本文对应 [Render/volume_paths.py](../Render/volume_paths.py) 中的 `_rectangle`（余弦发射）和 `_rectangle_box`（包围盒重要性采样）。以下推导针对单个波长，31 个波段分别应用相同的公式。
+本文对应 [Render/volume_paths.py](../Render/volume_paths.py) 中的 `_rectangle_box`。正向矩形面光源固定使用包围盒重要性采样，下面用余弦发射作为理论和测试基准。以下推导针对单个波长，31 个波段分别应用相同的公式。
 
 ## 1. 两种方法要计算同一个量
 
@@ -144,4 +144,4 @@ RUN_FORWARD_CUDA_TESTS=1 uv run python -m unittest discover \
   -s tests -p 'test_forward_volume.py' -v
 ```
 
-渲染命令及 `--emission-sampling cosine|box` 的用法见[正向面光源重要性采样](rendering.md#正向面光源重要性采样)。
+渲染命令见[正向面光源重要性采样](rendering.md#正向面光源重要性采样)。

@@ -19,7 +19,7 @@ class VolumePathTest(unittest.TestCase):
         mi.set_variant("cuda_ad_mono")
 
     def render_cube(self, albedo, spp, *, rectangle=False, integrator="forward",
-                    depth=2, offset=0, sigma=0.01, emission=None):
+                    depth=2, offset=0, sigma=0.01):
         # Importing the renderer selects cuda_ad_mono, even before rendering.
         import numpy as np
         from Render._voxel_renderer import parse_args, render_spectrum
@@ -55,8 +55,6 @@ class VolumePathTest(unittest.TestCase):
             "--xy-dpi", "254", "--layer-thickness-um", "100",  # 100 µm on all axes
             "--width", "48", "--height", "48", "--spp", str(spp), "--seed", "61000",
         ]
-        if emission is not None:
-            argv.extend(["--emission-sampling", emission])
         with patch("sys.argv", argv):
             args = parse_args()
         radiance, _ = render_spectrum(args, (15,))
@@ -91,22 +89,22 @@ class VolumePathTest(unittest.TestCase):
                 self.assertLessEqual(mean, 1.05 * upper)
 
     def test_rectangle_matches_camera_estimator(self):
-        # Compare raw radiance before metering, including missed light paths.
+        # Compare raw radiance before metering.
         reference = self.render_cube(0.8, 256, rectangle=True, integrator="prbvolpath")
         self.assertGreater(reference.mean(), 0)
-        for mode, sampling in (("forward", "cosine"), ("forward", "box"), ("backward", "cosine")):
-            with self.subTest(integrator=mode, emission=sampling):
+        for mode in ("forward", "backward"):
+            with self.subTest(integrator=mode):
                 # 48² × 4096 exceeds the wave size; check the last wave too.
-                image = self.render_cube(0.8, 4096, rectangle=True, integrator=mode, emission=sampling)
+                image = self.render_cube(0.8, 4096, rectangle=True, integrator=mode)
                 self.assertAlmostEqual(float(image.mean() / reference.mean()), 1., delta=0.12)
                 self.assertGreater(image[-5:].mean(), 0)
 
-    def test_default_rectangle_emission_matches_box(self):
-        import numpy as np
+    def test_forward_rectangle_uses_box(self):
+        from Render import volume_paths
 
-        default = self.render_cube(0.8, 64, rectangle=True)
-        box = self.render_cube(0.8, 64, rectangle=True, emission="box")
-        np.testing.assert_allclose(default, box, rtol=1e-5, atol=1e-8)
+        with patch.object(volume_paths, "_rectangle_box", wraps=volume_paths._rectangle_box) as box:
+            self.render_cube(0.8, 64, rectangle=True)
+            box.assert_called_once()
 
     def test_box_importance_flux(self):
         # Compare the incident flux (before volume scattering) for a rotated,
@@ -114,7 +112,7 @@ class VolumePathTest(unittest.TestCase):
         from types import SimpleNamespace
         import drjit as dr
         import mitsuba as mi
-        from Render.volume_paths import _rectangle, _rectangle_box
+        from Render.volume_paths import _enter_box, _rectangle_box, _rectangle_point
 
         layout = SimpleNamespace(
             area_light_position=(5, 5, 7), area_light_target=(1, -1, 2),
@@ -127,7 +125,11 @@ class VolumePathTest(unittest.TestCase):
         transform, inverse = mi.Transform4f(box), mi.Transform4f(box.inverse())
         sampler = mi.load_dict({"type": "independent"})
         sampler.seed(43, 1 << 20)
-        _, _, baseline = _rectangle(sampler, layout, 1., inverse, 1.)
+        # Cosine emission is an independent reference only for this flux test.
+        origin, frame, area = _rectangle_point(sampler, layout, 1.)
+        direction = frame @ mi.warp.square_to_cosine_hemisphere(sampler.next_2d())
+        _, hit = _enter_box(inverse @ origin, inverse @ direction)
+        baseline = dr.select(hit, math.pi * area, 0.)
         p, d, flux = _rectangle_box(sampler, layout, 1., inverse, transform, 24., 1.)
         self.assertTrue(dr.all(dr.all((p >= 0) & (p <= 1))))
         self.assertTrue(dr.all(dr.any((p == 0) | (p == 1))))

@@ -12,13 +12,6 @@ import mitsuba as mi
 import numpy as np
 
 
-def emission_strategy(layout, requested: str | None) -> str:
-    """Only forward rectangle lights have a selectable emission distribution."""
-    if layout.area_light_position is None:
-        return "environment"
-    return requested or "box"
-
-
 def _environment(sampler, axes, lengths, radiance):
     # Uniform area on the six faces, cosine-weighted incident hemisphere.
     # This samples exactly the constant environment flux entering the box.
@@ -55,14 +48,6 @@ def _enter_box(origin, direction):
     far = dr.min(dr.select(parallel, dr.inf, dr.maximum(a, b)))
     inside = dr.all(~parallel | ((origin >= 0) & (origin <= 1)))
     return dr.fma(direction, near, origin), inside & (near < far)
-
-
-def _rectangle(sampler, layout, extent, inverse, radiance):
-    # Missed particles have zero contribution but count in the normalization.
-    origin, frame, area = _rectangle_point(sampler, layout, extent)
-    d = frame @ mi.warp.square_to_cosine_hemisphere(sampler.next_2d())
-    p, hit = _enter_box(inverse @ origin, inverse @ d)
-    return p, d, dr.select(hit, math.pi * area * radiance, 0.)
 
 
 def _rectangle_box(sampler, layout, extent, inverse, transform, volume, radiance):
@@ -142,7 +127,6 @@ def _scatter(d, g, sample):
 def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent, d65, g):
     """Launch width * height * spp paths per wavelength in bounded waves."""
     forward = args.integrator == "forward"
-    emission = emission_strategy(layout, args.emission_sampling) if forward else None
     sigma = np.zeros(16, dtype=np.float32)
     albedos = np.zeros_like(sigma)
     for m in materials:
@@ -222,15 +206,13 @@ def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent,
             d = ray.d
             p, hit = _enter_box(inverse @ ray.o, inverse @ d)
             source = dr.select(hit, response[0], 0.)
-        elif emission == "environment":
+        elif layout.area_light_position is None:
             p, d, source = _environment(sampler, axes, lengths, d65 * layout.environment_d65_scale)
-        elif emission == "box":
+        else:
             p, d, source = _rectangle_box(
                 sampler, layout, extent, inverse, transform, float(np.prod(lengths)),
                 d65 * layout.area_light_d65_scale,
             )
-        else:
-            p, d, source = _rectangle(sampler, layout, extent, inverse, d65 * layout.area_light_d65_scale)
         dr.while_loop(
             state=(p, d, mi.Float(1), mi.UInt32(0), source > 0, sampler),
             cond=lambda p, d, weight, depth, active, sampler: active, body=bounce,

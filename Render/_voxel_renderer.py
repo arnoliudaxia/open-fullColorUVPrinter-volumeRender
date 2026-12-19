@@ -30,7 +30,7 @@ DEFAULT_LAYER_THICKNESS_UM = 14.0
 mi.set_variant(VARIANT)
 
 from Render.metering import meter_light  # noqa: E402
-from Render.volume_paths import emission_strategy, trace_band  # noqa: E402
+from Render.volume_paths import trace_band  # noqa: E402
 from Render.scene_layout import (  # noqa: E402
     euler_rotation_matrix_xyz,
     load_scene_layout,
@@ -292,10 +292,6 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         "--integrator", choices=("prbvolpath", "forward", "backward"), default="prbvolpath",
         help="Mitsuba PRBVolPath (default), or custom light (forward) / camera (backward) paths",
     )
-    parser.add_argument(
-        "--emission-sampling", choices=("cosine", "box"),
-        help="Forward rectangle emission: box importance sampling (default) or cosine hemisphere",
-    )
     parser.add_argument("--max-depth", type=int, default=12)
     parser.add_argument(
         "--boundary-ior", type=float,
@@ -350,8 +346,6 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         parser.error("--boundary-ior must be finite and greater than 1")
     if args.integrator != "prbvolpath" and (args.boundary_ior is not None or not args.hide_emitters):
         parser.error(f"{args.integrator} requires --hide-emitters and a null boundary (omit --boundary-ior)")
-    if args.emission_sampling == "box" and args.integrator != "forward":
-        parser.error("--emission-sampling box requires --integrator forward")
     if args.seed < 0:
         parser.error("--seed must be non-negative")
     return args
@@ -905,8 +899,6 @@ def render_spectrum(
         item.area_light_position is not None and item.environment_d65_scale for item in layouts
     ):
         raise ValueError(f"{args.integrator} supports a single rectangle or constant environment, not both")
-    if args.emission_sampling == "box" and any(item.area_light_position is None for item in layouts):
-        raise ValueError("--emission-sampling box requires a rectangle light")
     validate_batch_layouts(layouts, scene_paths)
     view_names = make_view_names(scene_paths)
     view_count = len(layouts)
@@ -984,7 +976,7 @@ def write_render_results(
             "gain": 1.0,
         }
         if args.integrator == "forward":
-            info["emission_sampling"] = emission_strategy(layout, args.emission_sampling)
+            info["emission_sampling"] = "box" if layout.area_light_position is not None else "environment"
         if info["auto_meter"]:
             info.update(meter_light(xyz[i], linear_srgb[i]))
             gain = info["gain"]
