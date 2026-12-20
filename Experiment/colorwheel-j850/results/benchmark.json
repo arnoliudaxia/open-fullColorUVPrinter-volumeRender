@@ -1,0 +1,56 @@
+{
+  "settings": {
+    "width": 1024,
+    "height": 1024,
+    "spp": 128,
+    "spp_checkpoints": null,
+    "max_depth": 96,
+    "seed": 61000,
+    "boundary_ior": 1.5,
+    "boundary_shape": [
+      "cylinder",
+      "voxel"
+    ],
+    "x_dpi": 600,
+    "y_dpi": 300,
+    "layer_thickness_um": 14,
+    "material_reference_layer_um": 14,
+    "scene_units_per_mm": 1
+  },
+  "wavelength_nm": 550,
+  "timing": "seconds for one trace_dielectric_band call with sync, no loading or file output",
+  "topdown": {
+    "cylinder": [
+      0.07918809005059302,
+      0.07924151793122292,
+      0.07920928788371384,
+      0.07916705193929374,
+      0.07920132600702345
+    ],
+    "voxel": [
+      0.10796746192499995,
+      0.10453424393199384,
+      0.10442891996353865,
+      0.10439060092903674,
+      0.10488531598821282
+    ],
+    "median_voxel_over_cylinder": 1.3198547196384554
+  },
+  "matched": {
+    "cylinder": [
+      0.056747870054095984,
+      0.056789285968989134,
+      0.05672635114751756,
+      0.056767565896734595,
+      0.056795130018144846
+    ],
+    "voxel": [
+      0.07709155697375536,
+      0.07705667591653764,
+      0.0771490961778909,
+      0.0769600470084697,
+      0.07693691388703883
+    ],
+    "median_voxel_over_cylinder": 1.3574067286363978
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "topdown_environment": {
+    "face_de00_mean": 0.0848065336843319
+  },
+  "topdown_area": {
+    "face_de00_mean": 0.09583502254924818
+  },
+  "matched_environment": {
+    "face_de00_mean": 0.08809943063588856,
+    "sidewall": {
+      "pixels": 45723,
+      "de00_mean": 4.0831459270078785,
+      "relative_Y": -0.017442646365088632
+    }
+  },
+  "matched_area": {
+    "face_de00_mean": 0.17680811101597235,
+    "sidewall": {
+      "pixels": 45723,
+      "de00_mean": 4.716995958750303,
+      "relative_Y": 0.04607706810558221
+    }
+  },
+  "stripes": {
+    "region_xyxy": [
+      352,
+      797,
+      672,
+      829
+    ],
+    "trend_sigma_px": 3,
+    "cylinder": {
+      "seed": 61000,
+      "relative_std": 0.00998587554926921
+    },
+    "voxel": {
+      "seed": 61000,
+      "relative_std": 0.0714577767135033
+    },
+    "repeat": {
+      "seed": 81523,
+      "relative_std": 0.07123783982632502
+    },
+    "voxel_repeat_pearson": 0.9812147028457993
+  }
+}

@@ -118,6 +118,7 @@ uv run Render/render_voxel.py --scene-config outputs/camera.json \
 
 - [渲染命令与输入输出](docs/rendering.md)
 - [Vox4：Stable62 六视角打印预览](docs/vox4-rendering.md)
+- [J850 色轮：实拍、Vox4、介质边界与路径深度对照实验](Experiment/colorwheel-j850/README.md)
 - [变色龙 vox4：单卡耗时、采样器和重要性采样对照实验](Experiment/chameleon-vox4/README.md)
 - [从 GCVF 切片到光谱体渲染](docs/gcvf-rendering.md)
 - [DIY 打印机体素数据说明与三棱锥样例](docs/diy-printer-voxel-data.md)

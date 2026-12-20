@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "coordinate_space": "largest_extent",
+  "volume": {
+    "center": [0.0, 0.0, 0.0],
+    "rotation_degrees_xyz": [0.0, -180.0, 0.0]
+  },
+  "camera": {
+    "position": [0.0, 0.0, 2.0],
+    "target": [0.0, 0.0, 0.0],
+    "up": [0.0, 1.0, 0.0],
+    "fov_degrees": 35.0
+  },
+  "environment": {
+    "type": "constant_d65",
+    "scale": 1.0
+  }
+}

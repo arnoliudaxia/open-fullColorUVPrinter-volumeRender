@@ -1,0 +1,12 @@
+# Keep the report and reproducibility files, not the raw data or render directories.
+*
+!.gitignore
+!README.md
+!*.py
+!config/
+!config/*.json
+!figures/
+!figures/*.webp
+!results/
+!results/*.csv
+!results/*.json

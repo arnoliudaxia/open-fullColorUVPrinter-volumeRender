@@ -1,0 +1,4 @@
+{
+  "bits_per_index": 4,
+  "material_to_index": {"air": 0, "blue": 1, "red": 2, "yellow": 3, "white": 4, "black": 5}
+}

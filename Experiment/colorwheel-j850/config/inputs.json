@@ -1,0 +1,38 @@
+{
+  "sha256": {
+    "Data/色轮/image copy.png": "c2c5f17b16d91c54ce6df0119babeebb1f6ffc75ccbb8124ce720f214f69c91b",
+    "Data/色轮/image.png": "c8f142d19d036d7e48bf5f30c69d6a27e8b2b8df4b4ae6dc89d755dd7887f870",
+    "Data/色轮/colorwheel_flat_tri_j850.gcvf": "1ad188d934437fab8ea15f51ede33bf012ed4d9c7a691f65a1807f1d884b405d",
+    "outputs/colorwheel_flat_tri_j850/voxels.npz": "66b01be53859bfabda0ce61eb9080c8398a18af065bc293e6052160c8a1942d6",
+    "Render/vox4/pack.json": "b8fbcdf2e3d0f94f3f44e9a34f4ced83db44b5cada586be2e228a7a3800c3fcf",
+    "config/Material/air.csv": "05ca0fa1b6c0930c2a98f0612588b7854c01874c548b24945b1491ff989657f1",
+    "config/Material/black.csv": "56529f9c44bb41da551bbb945a5f853c58a6d8c4b6d5a34f5830300d50e32e2b",
+    "config/Material/blue.csv": "8a1844d695fb809376d5610bfb5e61f420c752d7c9865510ebd1e2105fe7a8df",
+    "config/Material/red.csv": "8ef364a78484985e5fcf49b4ee0c0611f603979207e949dc1cf559a9277aaf66",
+    "config/Material/white.csv": "f15a70cbac2c1002977f82303b6c90acbf4e1a0a757f780f51e46d8df4c3790d",
+    "config/Material/yellow.csv": "eaef2aa22306ff4cc1176c9a9e3738e1b9044a69dd6fc87721910fde1587e09c"
+  },
+  "shape_zyx": [
+    358,
+    591,
+    1181
+  ],
+  "z_order": "reversed_natural",
+  "material_voxel_counts": {
+    "air": 53987116,
+    "black": 5868,
+    "blue": 14905323,
+    "red": 10769622,
+    "yellow": 13568027,
+    "white": 156637662
+  },
+  "extent_mm_xyz": [
+    49.995666666666665,
+    50.038000000000004,
+    5.0120000000000005
+  ],
+  "x_dpi": 600,
+  "y_dpi": 300,
+  "layer_thickness_um": 14,
+  "mitsuba_version": "3.9.1"
+}

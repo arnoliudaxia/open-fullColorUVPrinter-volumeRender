@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "coordinate_space": "largest_extent",
+  "volume": {
+    "center": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "rotation_degrees_xyz": [
+      0.0,
+      -180.0,
+      0.0
+    ]
+  },
+  "camera": {
+    "position": [
+      1.4,
+      -1.7,
+      1.2
+    ],
+    "target": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "up": [
+      0.0,
+      0.0,
+      1.0
+    ],
+    "fov_degrees": 35.0
+  },
+  "environment": {
+    "type": "constant_d65",
+    "scale": 0.0
+  },
+  "area_light": {
+    "type": "camera_rectangle_d65",
+    "size": [3.0, 3.0],
+    "scale": 5.0,
+    "auto_meter": true
+  }
+}
