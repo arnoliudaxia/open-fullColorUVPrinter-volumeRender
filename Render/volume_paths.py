@@ -102,14 +102,35 @@ def _scatter(d, g, sample):
     return mi.Frame3f(d).to_world(mi.Vector3f(sine * c, sine * s, cosine))
 
 
-def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent, d65, g):
-    """Launch width * height * spp paths per wavelength in bounded waves."""
-    forward = layout.integrator == "forward"
+def _material_tables(layer_scene, materials, band):
     sigma = np.zeros(16, dtype=np.float32)
     albedos = np.zeros_like(sigma)
     for m in materials:
         sigma[m.index] = m.sigma_t_per_layer[band] / layer_scene
         albedos[m.index] = m.albedo[band]
+    return sigma, albedos
+
+
+def _waves(args, sensor):
+    sampler = sensor.sampler().clone()
+    sampler.set_sample_count(args.spp)
+    sampler.set_samples_per_wavefront(args.spp)
+    groups = max(1, (1 << 22) // args.spp)
+    count = args.width * args.height
+    for start in range(0, count, groups):
+        size = min(groups, count - start) * args.spp
+        # Interleave progressive batches so (batch, wave) seeds don't overlap.
+        offset = start
+        if args.spp_checkpoints:
+            offset = (start // groups) * (len(args.spp_checkpoints) + 1)
+        sampler.seed((args.seed + offset) & 0xffffffff, size)
+        yield start, size, sampler
+
+
+def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent, d65, g):
+    """Launch width * height * spp paths per wavelength in bounded waves."""
+    forward = layout.integrator == "forward"
+    sigma, albedos = _material_tables(layer_scene, materials, band)
     majorant = float(sigma.max())
     width, height = args.width, args.height
     if not majorant or not np.any(sigma * albedos) or args.max_depth < 2:
@@ -121,9 +142,6 @@ def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent,
         basis = np.asarray(grid.to_world.matrix, dtype=np.float64)[:3, :3]
         volume = float(np.prod(np.linalg.norm(basis, axis=0)))
     film = dr.zeros(mi.Float, width * height)
-    sampler = sensor.sampler().clone()
-    sampler.set_sample_count(args.spp)
-    sampler.set_samples_per_wavefront(args.spp)
 
     def bounce(p, d, weight, depth, active, sampler):
         local_d = inverse @ d
@@ -161,15 +179,7 @@ def trace_band(args, grid, layer_scene, materials, band, layout, sensor, extent,
         d = _scatter(d, g, sampler.next_2d(active))
         return p, d, dr.select(active, weight / q, 0.), depth, active, sampler
 
-    groups = max(1, (1 << 22) // args.spp)
-    for start in range(0, width * height, groups):
-        size = min(groups, width * height - start) * args.spp
-        # Progressive batches have consecutive seeds. Interleave their waves
-        # so no two (batch, wave) pairs use the same independent stream.
-        offset = start
-        if args.spp_checkpoints:
-            offset = (start // groups) * (len(args.spp_checkpoints) + 1)
-        sampler.seed((args.seed + offset) & 0xffffffff, size)
+    for start, size, sampler in _waves(args, sensor):
         if not forward:
             camera_pixel = start + dr.arange(mi.UInt32, size) // args.spp
             xy = mi.Point2f(camera_pixel % width, camera_pixel // width)

@@ -9,8 +9,16 @@ dependencies = [
     "drjit",
     "mitsuba>=3.9.0",
     "numpy",
+    "opencv-python-headless>=4.13,<5",
     "pillow",
     "trimesh",
+]
+
+[project.optional-dependencies]
+vox4-cuda = [
+    "cupy-cuda12x>=14.1,<14.3",
+    "nvidia-cuda-nvrtc-cu12",
+    "nvidia-cuda-runtime-cu12",
 ]
 
 [tool.uv]

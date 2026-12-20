@@ -2,7 +2,7 @@
 
 将材料索引体素渲染成全彩 UV 打印件的预览。渲染器读取 4 bit 材料索引和各材料的光谱数据，用 Mitsuba 逐波段计算光在体积中的传播，再将 31 个波段转换为 sRGB。
 
-本仓库也提供 OBJ/GLB 表面渲染（颜色与轮廓参考）。本仓库不提供逆向材料优化、 J55 切片导出或 GCVF 打包。
+同一份体素也可用 [Vox4 Stable62](docs/vox4-rendering.md) 生成六视角黑白底正交预览，支持 CPU 和 CUDA。本仓库也提供 OBJ/GLB 表面渲染（颜色与轮廓参考）。本仓库不提供逆向材料优化、 J55 切片导出或 GCVF 打包。
 
 ## 工作流
 
@@ -29,6 +29,9 @@ uv sync
 
 # 随仓 4 bit 体素样例 → outputs/voxel/rgb.png
 uv run Render/render_voxel.py --width 128 --height 128 --spp 16
+
+# 同一份 4 bit 体素 → 六个正交视角、黑白底 → outputs/vox4/contact_sheet.png
+uv run --extra vox4-cuda python Render/vox4/render_voxel.py --device cuda
 
 # 随仓 OBJ + 贴图样例 → outputs/mesh/rgb.png 和 mask.png
 uv run Render/render_mesh.py --width 128 --height 128 --spp 16
@@ -61,7 +64,9 @@ uv run Render/render_voxel.py --scene-config outputs/camera.json \
 
 场景 JSON 不包含体素路径、材料映射、DPI、层厚或画幅。使用自己的模型时，取景和渲染要传入相同的数据与物理尺寸参数，并保持相同的宽高比。详见[网页调整体素视角](docs/rendering.md#网页调整体素视角)。
 
-体素渲染沿用场景照明，默认使用**相机后方的 D65 矩形灯，按视角自动测光**。用 `--light environment` 选择环境光（反向追踪），或用 `--light area` 选择矩形灯（正向追踪，包围盒重要性采样）。场景同时开启两种光源时必须二选一。比较材料时可用 `--no-auto-meter` 固定灯强。详见[体素光源选择](docs/rendering.md#体素光源选择)。
+体素渲染沿用场景照明，默认使用**相机后方的 D65 矩形灯，按视角自动测光**。默认无折射边界时，用 `--light environment` 选择环境光（反向追踪），或用 `--light area` 选择矩形灯（正向追踪，包围盒重要性采样）。场景同时开启两种光源时必须二选一。比较材料时可用 `--no-auto-meter` 固定灯强。详见[体素光源选择](docs/rendering.md#体素光源选择)。
+
+用 `--boundary-ior 1.50 --boundary-shape voxel` 可按空气与树脂之间的体素面近似模拟菲涅耳反射、折射与全反射。此时两种光源均从相机追踪。也支持实心长方体和圆柱的解析外壳；适用条件、薄层漏检和路径深度说明见[树脂与空气界面](docs/rendering.md#可选的树脂与空气界面实验)。
 
 想在一次渲染中比较不同采样数，可加 `--spp 128 --spp-checkpoints 1 4 16 64`。中间结果只保存线性 RGB EXR，默认不启用。详见[渐进式 SPP 检查点](docs/rendering.md#渐进式-spp-检查点)。
 
@@ -81,6 +86,9 @@ uv run Render/render_voxel.py --scene-config outputs/camera.json \
 │   ├── metering.py                        [模块] 从前景亮度和高光计算光源增益。
 │   ├── checkpoints.py                     [模块] 按增量累计 SPP 并合并各 GPU 的线性 RGB 检查点。
 │   ├── render_voxel.py                    [入口] 默认用全部可见 GPU 渲染 31 个波段；支持手动选卡，按视角独立渲染，输出光谱和 sRGB 图像。
+│   ├── vox4/render_voxel.py               [入口] 用 Stable62 十波段双通量模型生成打印预览。
+│   ├── dielectric.py                      [模块] 追踪解析外壳和体素界面的介质反射与折射。
+│   ├── voxel_boundary.py                  [模块] 从 Woodcock 采样端点检测空气与树脂之间的界面。
 │   ├── _voxel_renderer.py                 [模块] 读取材料索引与光谱、构建 Mitsuba 场景、渲染并导出结果。
 │   └── render_mesh.py                     [入口] 渲染 OBJ 纹理、顶点色或 GLB；默认直接输出底色，也可启用光照，并生成抗锯齿轮廓 mask。
 ├── utility/
@@ -109,6 +117,7 @@ uv run Render/render_voxel.py --scene-config outputs/camera.json \
 ## 文档
 
 - [渲染命令与输入输出](docs/rendering.md)
+- [Vox4：Stable62 六视角打印预览](docs/vox4-rendering.md)
 - [变色龙 vox4：单卡耗时、采样器和重要性采样对照实验](Experiment/chameleon-vox4/README.md)
 - [从 GCVF 切片到光谱体渲染](docs/gcvf-rendering.md)
 - [DIY 打印机体素数据说明与三棱锥样例](docs/diy-printer-voxel-data.md)

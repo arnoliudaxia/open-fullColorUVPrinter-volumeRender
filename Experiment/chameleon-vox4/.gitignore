@@ -3,6 +3,7 @@
 !.gitignore
 !README.md
 !run_single_gpu.py
+!run_vox4.py
 !config/
 !config/*.json
 !figures/

@@ -32,6 +32,7 @@ mi.set_variant(VARIANT)
 from Render.checkpoints import (  # noqa: E402
     intermediate_spp, merge_checkpoint, render_progressive, sample_batches,
 )
+from Render.dielectric import trace_dielectric_band, validate_camera, validate_shell  # noqa: E402
 from Render.metering import meter_light  # noqa: E402
 from Render.volume_paths import trace_band  # noqa: E402
 from Render.scene_layout import (  # noqa: E402
@@ -168,7 +169,7 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
     lights = parser.add_mutually_exclusive_group()
     lights.add_argument(
         "--light", choices=("environment", "area"),
-        help="Use the scene lighting unless overridden: environment traces from the camera, area from the light",
+        help="Override scene lighting. Dielectric boundaries trace both light types from the camera.",
     )
     # Accept older lighting-only commands without exposing duplicate controls.
     lights.add_argument("--camera-light", action="store_true", help=argparse.SUPPRESS)
@@ -213,6 +214,13 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         help="Optional cumulative SPP levels (1..--spp); save only linear RGB EXR at intermediate levels",
     )
     parser.add_argument("--max-depth", type=int, default=12)
+    parser.add_argument(
+        "--boundary-ior", type=float, help="Resin/air interface, relative IOR >= 1 (default: null boundary)",
+    )
+    parser.add_argument(
+        "--boundary-shape", choices=("box", "cylinder", "voxel"),
+        help="Solid box (default), local Z cylinder, or approximate voxel faces at air/resin transitions",
+    )
     if configure_parser is not None:
         configure_parser(parser)
     args = parser.parse_args()
@@ -250,6 +258,12 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         parser.error(f"these arguments must be positive: {', '.join(invalid)}")
     if args.seed < 0:
         parser.error("--seed must be non-negative")
+    if args.boundary_ior is not None:
+        if not math.isfinite(args.boundary_ior) or args.boundary_ior < 1:
+            parser.error("--boundary-ior must be finite and >= 1")
+        args.boundary_shape = args.boundary_shape or "box"
+    elif args.boundary_shape is not None:
+        parser.error("--boundary-shape requires --boundary-ior")
     try:
         args.spp_checkpoints = intermediate_spp(args.spp_checkpoints, args.spp)
     except ValueError as exc:
@@ -415,8 +429,9 @@ def prepare_geometry(
         "layer_thickness_scene_units": layer_scene,
         "material_reference_layer_um": args.material_reference_layer_um,
         "material_reference_layer_scene_units": material_layer_scene,
-        "volume_boundary_bsdf": "null",
-        "volume_boundary_ior": None,
+        "volume_boundary_bsdf": "dielectric" if args.boundary_ior is not None else "null",
+        "volume_boundary_ior": args.boundary_ior,
+        "volume_boundary_shape": args.boundary_shape,
     }
     return grid, material_layer_scene, metadata
 
@@ -518,11 +533,12 @@ def render_mono_bands(
     )
     band_records: list[dict[str, object]] = []
 
+    trace = trace_dielectric_band if args.boundary_ior is not None else trace_band
     for slot, band_index in enumerate(band_indices):
         wavelength = wavelengths[band_index]
         band_started = time.perf_counter()
         for view, (layout, sensor) in enumerate(zip(layouts, sensors, strict=True)):
-            array = trace_band(
+            array = trace(
                 args, grid, layer_scene, materials, band_index, layout, sensor,
                 largest_extent, float(D65_BAND_AVERAGES[band_index]), HG_G,
             )
@@ -548,6 +564,10 @@ def render_mono_bands(
             flush=True,
         )
     return radiance, band_records
+
+
+def integrator_name(args, layout):
+    return "backward" if args.boundary_ior is not None else layout.integrator
 
 
 def save_results(
@@ -586,7 +606,9 @@ def save_results(
         **camera,
         "variant": VARIANT,
         "light": layout.light,
-        "integrator": layout.integrator,
+        "integrator": integrator_name(args, layout),
+        "volume_boundary_ior": args.boundary_ior,
+        "volume_boundary_shape": args.boundary_shape,
         "sampler": SAMPLER_TYPE,
         "sensor": "perspective",
         "lighting": lighting,
@@ -651,17 +673,22 @@ def render_spectrum(
     materials = load_materials(
         args.material_dir, {name: index for name, index in material_map.items() if index in observed}
     )
+    if args.boundary_ior is not None:
+        validate_shell(packed, shape_zyx, material_map.get("air"), args.boundary_shape)
     grid, layer_scene, geometry = prepare_geometry(
         args, packed, shape_zyx, layout
     )
     del packed
 
     largest_extent = float(geometry["largest_extent_scene_units"])
+    if args.boundary_ior is not None:
+        for item in layouts:
+            validate_camera(grid, item, largest_extent, args.boundary_shape)
     cameras = [camera_metadata(item) for item in layouts]
     batch_count = 1 + len(args.spp_checkpoints or [])
     print(
         f"Mitsuba {mi.__version__}, variant={mi.variant()}, "
-        f"light={layout.light}, integrator={layout.integrator}, views={view_count}, "
+        f"light={layout.light}, integrator={integrator_name(args, layout)}, views={view_count}, "
         f"{len(D65_BAND_AVERAGES) if band_indices is None else len(band_indices)} mono bands, "
         f"{batch_count} SPP batch(es) per band, "
         f"seed={args.seed}, spp={args.spp}", flush=True,
@@ -729,7 +756,7 @@ def write_render_results(
             "auto_meter": layout.auto_meter and not args.no_auto_meter,
             "gain": 1.0,
         }
-        if layout.light == "area":
+        if layout.light == "area" and args.boundary_ior is None:
             info["emission_sampling"] = "box"
         if info["auto_meter"]:
             info.update(meter_light(xyz[i], linear_srgb[i]))
@@ -797,7 +824,8 @@ def write_render_results(
 
     calls = view_count * (1 + len(args.spp_checkpoints or []))
     layout = run["layouts"][0]  # Batch validation requires the same light for every view.
-    experiment = "Forward volume light tracing" if layout.light == "area" else "Backward volume camera tracing"
+    forward = integrator_name(args, layout) == "forward"
+    experiment = "Forward volume light tracing" if forward else "Backward volume camera tracing"
     summary = {
         "experiment": f"{experiment}, single random seed, mono bands",
         "lighting_per_view": lighting,
@@ -807,7 +835,7 @@ def write_render_results(
         "mitsuba_version": mi.__version__,
         "variant": VARIANT,
         "light": layout.light,
-        "integrator": layout.integrator,
+        "integrator": integrator_name(args, layout),
         "sensor": "perspective",
         "sampler": SAMPLER_TYPE,
         "camera_source": "scene_config",
@@ -832,12 +860,17 @@ def write_render_results(
     if args.spp_checkpoints:
         summary.update(checkpoint_metadata(args))
         summary["experiment"] = f"{experiment}, progressive SPP, mono bands"
-    if layout.light == "area":
+    if forward:
         summary["emitted_paths_per_view_per_band"] = args.width * args.height * args.spp
         summary["sensor_connection"] = "pinhole, delta-tracked transmittance"
     else:
         summary["camera_paths_per_view_per_band"] = args.width * args.height * args.spp
-        summary["light_connection"] = "next-event estimation, delta-tracked transmittance"
+        summary["light_connection"] = (
+            "camera paths, Woodcock endpoint changes, voxel face normals, sampled internal Fresnel"
+            if args.boundary_shape == "voxel" else
+            "camera paths, split Fresnel reflection and transmission, HG continuation"
+            if args.boundary_ior is not None else "next-event estimation, delta-tracked transmittance"
+        )
     if extra_metadata is not None:
         summary.update(extra_metadata)
     if view_count > 1:

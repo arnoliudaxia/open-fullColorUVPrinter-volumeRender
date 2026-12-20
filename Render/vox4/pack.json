@@ -1,0 +1,389 @@
+{
+  "format": "photo6-d65-neutral-display-camera-no-coating-all292-l1-v1",
+  "mode": "local",
+  "spatial": false,
+  "source_model": "stable_all292_raw_l1",
+  "K": [
+    [
+      0.19597662281194517,
+      20.439577867113954,
+      4.2369879600220196e-18,
+      0.5218685202479036,
+      7.728658313996202,
+      9.794311843725188,
+      2.3894214541367536,
+      41.701384294904166,
+      302.5749144089893,
+      333.97393800323016
+    ],
+    [
+      0.4698954182000302,
+      63.069029656034246,
+      2.1717232957933694,
+      4.625201263189796,
+      135.92185929532621,
+      1.5416392371891492,
+      0.014538916815328769,
+      0.8994974420496252,
+      41.76326701765802,
+      160.82332030632827
+    ],
+    [
+      23.607131575341008,
+      277.59752683083065,
+      22.94602279777699,
+      0.1245933075801254,
+      26.28211945143605,
+      1.702894856721265e-18,
+      4.945838231986519e-20,
+      19.5808681885163,
+      110.85772562016857,
+      150.0733688376934
+    ],
+    [
+      5.781734408799099,
+      499.9999999999999,
+      6.927642633370324,
+      5.250563075483846,
+      344.3275301050224,
+      8.567805820730156,
+      4.544706796486036,
+      212.77706835925233,
+      494.56502025304974,
+      258.7929604084674
+    ],
+    [
+      1.0000000000004776e-08,
+      4.160632587516756,
+      0.6844754422993418,
+      0.08520354236453408,
+      2.288066183080324,
+      0.2649167933935183,
+      0.0004575805533582404,
+      2.2137088228003723,
+      0.00010756781693332847,
+      1.0000000000002546e-08
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  ],
+  "S": [
+    [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      22.488066559158998,
+      9.065420779453387,
+      9.384455846780453,
+      8.310502761529687,
+      4.225097254296497,
+      1.964829684090427,
+      7.191773645269107,
+      3.74172162169037,
+      5.602148020163143e-05,
+      4.913834141909249e-05
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  ],
+  "material_order": [
+    "C",
+    "M",
+    "Y",
+    "K",
+    "W",
+    "E"
+  ],
+  "effective_band_centers_nm": [
+    400.0,
+    440.0,
+    480.0,
+    520.0,
+    560.0,
+    600.0,
+    640.0,
+    680.0,
+    720.0,
+    760.0
+  ],
+  "band_to_camera": [
+    [
+      2.1526114965090355e-05,
+      0.002987400972003709,
+      0.07071738482804882
+    ],
+    [
+      0.0005377642624813161,
+      0.0366482872647831,
+      0.2416131645327174
+    ],
+    [
+      0.005518359222457353,
+      0.16744324492487725,
+      0.2597351737361993
+    ],
+    [
+      0.02934381952837659,
+      0.33899365734977627,
+      0.08873864327889125
+    ],
+    [
+      0.08099152763766317,
+      0.32034158307888355,
+      0.010939695813659304
+    ],
+    [
+      0.11794085290211723,
+      0.1371405569876417,
+      0.00043515867810550154
+    ],
+    [
+      0.09405563556948474,
+      0.028193810869843683,
+      5.859217839471751e-06
+    ],
+    [
+      0.04043167216972204,
+      0.0026854034596512284,
+      2.4895600209757173e-08
+    ],
+    [
+      0.00892770044543019,
+      0.00011133662374736233,
+      3.2121764585519814e-11
+    ],
+    [
+      0.0011156080331239954,
+      2.2439185176413517e-06,
+      1.3413067644416021e-14
+    ]
+  ],
+  "camera_to_linear_srgb": [
+    [
+      4.069173130182346,
+      -0.34488582699048287,
+      0.012406522068024343
+    ],
+    [
+      -0.34599758452258705,
+      1.4973912297976093,
+      -0.38632592833013296
+    ],
+    [
+      -0.2734299551952157,
+      -0.6225227336124056,
+      2.0752793899775197
+    ]
+  ],
+  "internal_return": 0.5645027154010329,
+  "normal_external_reflection": 0.033735943356934604,
+  "refractive_index": 1.45,
+  "spread_mm": 0.0,
+  "reference_geometry": "1.5mmW+1.5mmK,noE",
+  "parameters_sha256": "dc57584cd78ec66f72888926a5337e8afcf498a6fde60e913ed69c8ad737d3da",
+  "final_training_recipes": 292,
+  "optimizer_converged": true,
+  "optimizer_message": "Optimization terminated successfully",
+  "physical_scope": "Effective10band model; CMYK S=0; Eair; no coating; n1.45; no lateral propagation. g and b shared across LINEAR sRGB, mapped to original RAW for fitting.",
+  "clear_policy": "air_during_fit_and_prediction",
+  "fitted_parameter_order": "log1p K(C,M,Y,K,W)x10; log1p S(W)x10; log(global_gain); scalar_linear_sRGB_bias",
+  "coating": {
+    "Kd": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "Sd": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "unit": "Exact zero placeholders for pack compatibility, not fitted parameters",
+    "thickness_convention": "unit reference slab; physical varnish thickness and bulk coefficients are not separately identified",
+    "placement": "None: removed from both fitting and prediction",
+    "shared_between_materials_faces_and_cases": true,
+    "enabled": false,
+    "fitted_parameters": 0
+  },
+  "fit_used_spatial": false,
+  "render_only_override": null,
+  "reference_normalization": false,
+  "camera": {
+    "gain": [
+      0.9903415256036626,
+      0.9903415256036626,
+      0.9903415256036626
+    ],
+    "black_residual": [
+      0.0021236322484405328,
+      0.005798597423235249,
+      0.003767570577458267
+    ],
+    "gain_scalar": 0.9903415256036626,
+    "black_scalar": 0.005604959927495415,
+    "gain_channels": 1,
+    "black_channels": 1,
+    "unique_fitted_camera_parameters": 2,
+    "raw_scale_dn": 14848.0,
+    "metadata_black_dn": 512.0,
+    "white_balance": false,
+    "automatic_brightness": false,
+    "equation": "RAW = g * spatial_light * optical_RAW + b * q; q = [1,1,1] @ inverse(M)",
+    "fixed_channel_response_amplitudes": [
+      0.003534234027923116,
+      0.009369475100070666,
+      0.007124708181441378
+    ],
+    "fixed_ideal_D65_raw": [
+      0.3788844658858214,
+      1.0345475254497245,
+      0.6721851050131971
+    ],
+    "note": "b is an effective achromatic offset, not a separately identified electronic sensor black level. RAW bias components are fixed ratios, not three independently fitted channels. Keeps black/grey neutral; gain/offset can still change brightness, saturation and clipping.",
+    "black_neutral_direction_raw": [
+      0.3788844658858214,
+      1.0345475254497245,
+      0.6721851050131971
+    ],
+    "black_neutral_linear_srgb": [
+      0.005604959927495415,
+      0.005604959927495415,
+      0.005604959927495415
+    ],
+    "parameter_space": "linear_sRGB_before_transfer_function",
+    "black_units": "Linear display-sRGB intensity; one scalar mapped back by q=ones@inverse(fixed_display_matrix)",
+    "effective_raw_offset_dn": [
+      31.53169162484503,
+      86.09757454019697,
+      55.940887934100346
+    ],
+    "fixed_display_matrix": [
+      [
+        4.069173130182346,
+        -0.34488582699048287,
+        0.012406522068024343
+      ],
+      [
+        -0.34599758452258705,
+        1.4973912297976093,
+        -0.38632592833013296
+      ],
+      [
+        -0.2734299551952157,
+        -0.6225227336124056,
+        2.0752793899775197
+      ]
+    ],
+    "display_equation": "linear_sRGB_ON = g * linear_sRGB_OFF + b*[1,1,1]; then sRGB encoding"
+  },
+  "D65_included_in_band_to_camera": true,
+  "fitted_parameter_count": 62,
+  "white_neutral_scope": "body",
+  "white_neutrality_error": 1.1221999109890338e-11,
+  "neutrality_constraints": 2,
+  "fixed_zero_scattering_materials": [
+    "C",
+    "M",
+    "Y",
+    "K"
+  ],
+  "fitted_material_KS_count": 60,
+  "output_space": "linear_camera_RGB; apply camera_to_linear_srgb only at display",
+  "validation_recipes": 0,
+  "test_recipes": 0,
+  "fitted_groups": [
+    "G1",
+    "G7",
+    "G12",
+    "RND"
+  ],
+  "excluded_groups": [
+    "T",
+    "REF"
+  ],
+  "fitting_loss": "exact linear RAW L1",
+  "source_historical_split_sha256": "10b11627824200349105320905ca68bffc0d2e787ef20bb9d3dba39e3b7dbdcd",
+  "training_protocol_sha256": "44d58afa22027214fd02e7a6b5bd9f33a88beecd8e8443b91df312b1baa3b678",
+  "release_version": "v1.1.0",
+  "release_status": "stable",
+  "raw_split_sha256": "9ac709db2f389b12a3596aceaeeaf2accc2c7a392248b5e9eb1bf59be15c2ec2"
+}
