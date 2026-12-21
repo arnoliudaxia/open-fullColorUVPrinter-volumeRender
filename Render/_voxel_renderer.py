@@ -213,13 +213,22 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         "--spp-checkpoints", type=int, nargs="+", metavar="N",
         help="Optional cumulative SPP levels (1..--spp); save only linear RGB EXR at intermediate levels",
     )
-    parser.add_argument("--max-depth", type=int, default=12)
     parser.add_argument(
-        "--boundary-ior", type=float, help="Resin/air interface, relative IOR >= 1 (default: null boundary)",
+        "--max-depth", type=int, default=96,
+        help="Allow up to N-1 volume scattering events (default: %(default)s)",
+    )
+    boundary = parser.add_mutually_exclusive_group()
+    boundary.add_argument(
+        "--boundary-ior", type=float, default=1.5,
+        help="Relative resin/air IOR >= 1 (default: %(default)s)",
+    )
+    boundary.add_argument(
+        "--no-boundary", dest="boundary_ior", action="store_const", const=None,
+        help="Use null boundaries without reflection or refraction; leaves --max-depth unchanged",
     )
     parser.add_argument(
         "--boundary-shape", choices=("box", "cylinder", "voxel"),
-        help="Solid box (default), local Z cylinder, or approximate voxel faces at air/resin transitions",
+        help="Approximate air/resin voxel faces (default), solid box, or local Z cylinder",
     )
     if configure_parser is not None:
         configure_parser(parser)
@@ -261,9 +270,9 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
     if args.boundary_ior is not None:
         if not math.isfinite(args.boundary_ior) or args.boundary_ior < 1:
             parser.error("--boundary-ior must be finite and >= 1")
-        args.boundary_shape = args.boundary_shape or "box"
+        args.boundary_shape = args.boundary_shape or "voxel"
     elif args.boundary_shape is not None:
-        parser.error("--boundary-shape requires --boundary-ior")
+        parser.error("--boundary-shape cannot be combined with --no-boundary")
     try:
         args.spp_checkpoints = intermediate_spp(args.spp_checkpoints, args.spp)
     except ValueError as exc:

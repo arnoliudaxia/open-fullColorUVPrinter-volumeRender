@@ -23,12 +23,19 @@ class SppCheckpointCliTest(unittest.TestCase):
         ], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         for name in ("linear_rgb.exr", "rgb.png", "mono31_single_seed.npz", "spectral_rgb.npz"):
             self.assertTrue((output / name).is_file(), output / name)
-        direction = {"environment": "backward", "area": "forward"}[expected_light]
+        disabled = "--no-boundary" in extra
+        direction = "forward" if disabled and expected_light == "area" else "backward"
         for name in ("metadata.json", "run_metadata.json"):
             path = output / name
             metadata = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(metadata["light"], expected_light, path)
             self.assertEqual(metadata["integrator"], direction, path)
+            geometry = metadata.get("geometry", metadata)
+            self.assertEqual(geometry["volume_boundary_ior"], None if disabled else 1.5)
+            self.assertEqual(geometry["volume_boundary_shape"], None if disabled else "voxel")
+            if name == "run_metadata.json":
+                self.assertEqual(geometry["volume_boundary_bsdf"], "null" if disabled else "dielectric")
+                self.assertEqual(metadata["max_depth"], 96)
         with np.load(output / "spectral_rgb.npz") as data:
             return data["linear_srgb"]
 
@@ -44,7 +51,9 @@ class SppCheckpointCliTest(unittest.TestCase):
             config.write_text(json.dumps(scene), encoding="utf-8")
             for case, flags in (
                 ("automatic", ()),
+                ("no_boundary", ("--no-boundary",)),
                 ("override", ("--scene-config", str(config), "--light", "area")),
+                ("override_no_boundary", ("--scene-config", str(config), "--light", "area", "--no-boundary")),
             ):
                 with self.subTest(case=case):
                     rgb = self.render(Path(tmp) / case, 5, 61000, *flags, expected_light="area")

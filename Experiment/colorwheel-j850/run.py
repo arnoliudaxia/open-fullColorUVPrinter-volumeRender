@@ -19,6 +19,8 @@ def spectral(light, spp, depth, shape=None, ior=None, *, size=1024, seed=61000):
              "--spp", str(spp), "--max-depth", str(depth), "--seed", str(seed)]
     if shape:
         flags += ["--boundary-shape", shape, "--boundary-ior", ior]
+    else:
+        flags.append("--no-boundary")
     return flags
 
 

@@ -51,7 +51,7 @@ def main():
                 "--voxel-npz", str(args.voxel_npz.resolve()),
                 "--material-map", str(HERE / "config/material_index.json"),
                 "--material-dir", "config/Material",
-                "--scene-config", str(scene), "--no-auto-meter",
+                "--scene-config", str(scene), "--no-boundary", "--no-auto-meter",
                 "--x-dpi", "600", "--y-dpi", "300", "--layer-thickness-um", "14",
                 "--material-reference-layer-um", "14", "--width", str(width), "--height", str(height),
                 "--spp", str(spp), "--seed", "61000", "--max-depth", "12",

@@ -64,9 +64,9 @@ uv run Render/render_voxel.py --scene-config outputs/camera.json \
 
 场景 JSON 不包含体素路径、材料映射、DPI、层厚或画幅。使用自己的模型时，取景和渲染要传入相同的数据与物理尺寸参数，并保持相同的宽高比。详见[网页调整体素视角](docs/rendering.md#网页调整体素视角)。
 
-体素渲染沿用场景照明，默认使用**相机后方的 D65 矩形灯，按视角自动测光**。默认无折射边界时，用 `--light environment` 选择环境光（反向追踪），或用 `--light area` 选择矩形灯（正向追踪，包围盒重要性采样）。场景同时开启两种光源时必须二选一。比较材料时可用 `--no-auto-meter` 固定灯强。详见[体素光源选择](docs/rendering.md#体素光源选择)。
+Mitsuba 体素渲染**默认启用树脂与空气之间的介质 BSDF**，相当于 `--boundary-shape voxel --boundary-ior 1.5 --max-depth 96`。用 `--no-boundary` 关闭界面反射与折射；要复现旧默认值，再加 `--max-depth 12`。体素面检测的近似与限制见[树脂与空气界面](docs/rendering.md#树脂与空气界面)。
 
-用 `--boundary-ior 1.50 --boundary-shape voxel` 可按空气与树脂之间的体素面近似模拟菲涅耳反射、折射与全反射。此时两种光源均从相机追踪。也支持实心长方体和圆柱的解析外壳；适用条件、薄层漏检和路径深度说明见[树脂与空气界面](docs/rendering.md#可选的树脂与空气界面实验)。
+渲染沿用场景照明，默认使用相机后方的 D65 矩形灯，按视角自动测光。用 `--light environment` 选择环境光，或用 `--light area` 选择矩形灯。默认两者均从相机反向追踪；仅在 `--no-boundary` 下，矩形灯改用正向追踪。场景同时开启两种光源时必须二选一。比较材料时可用 `--no-auto-meter` 固定灯强。详见[体素光源选择](docs/rendering.md#体素光源选择)。
 
 想在一次渲染中比较不同采样数，可加 `--spp 128 --spp-checkpoints 1 4 16 64`。中间结果只保存线性 RGB EXR，默认不启用。详见[渐进式 SPP 检查点](docs/rendering.md#渐进式-spp-检查点)。
 

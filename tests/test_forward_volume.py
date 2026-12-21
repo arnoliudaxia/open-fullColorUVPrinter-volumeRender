@@ -56,7 +56,7 @@ class VolumePathTest(unittest.TestCase):
             **lighting,
         ))
         argv = [
-            "render_voxel", "--max-depth", str(depth), "--no-auto-meter",
+            "render_voxel", "--no-boundary", "--max-depth", str(depth), "--no-auto-meter",
             "--voxel-npz", str(root / "cube.npz"), "--scene-config", str(root / "scene.json"),
             "--material-map", str(materials / "map.json"), "--material-dir", str(materials),
             "--xy-dpi", "254", "--layer-thickness-um", "100",  # 100 µm on all axes
