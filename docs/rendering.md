@@ -117,8 +117,10 @@ uv run utility/view_voxel.py \
 生成后默认启动本地 HTTP 服务并打开浏览器，地址为 `http://127.0.0.1:8765/`，按 Ctrl+C 停止。`--port` 可更换端口，`--no-browser` 关闭自动打开，`--no-serve` 仅生成离线 HTML。服务只提供取景器页面；如需局域网访问，可在可信网络中指定 `--host 0.0.0.0`，用服务器局域网 IP 访问。
 
 1. 用支持 WebGL 2 的浏览器访问取景器。左键旋转，右键或 Shift + 左键平移，滚轮调整距离，双击恢复初始机位。
-2. 选择目标画幅，使用六个轴向按钮、居中适配、水平视场角和画面旋转调整构图。切换画幅会自动重新适配。
-3. 下载 JSON，放在例如 `outputs/camera.json`；然后用 `uv run Render/render_voxel.py --scene-config outputs/camera.json --width 512 --height 512` 渲染该样例。画幅不写入 JSON，需用相应的宽高比。自有数据还需传入与预览一致的 NPZ、映射、DPI 和层厚。
+2. 选择目标画幅，使用六个轴向按钮、居中适配、水平视场角和画面旋转调整构图。切换画幅只改变画框，不移动机位；如需按新画框调整距离，点击「居中适配」。
+3. 「复制 JSON」和「下载场景」都会保存 `camera.aspect_ratio`（宽:高，如 `"16:9"`），重新生成取景器时会恢复该比例。下载到 `outputs/camera.json` 后，用 `uv run Render/render_voxel.py --scene-config outputs/camera.json --width 1024` 渲染该样例，16:9 会得到 1024 × 576。自有数据还需传入与预览一致的 NPZ、映射、DPI 和层厚。
+
+只指定宽或高时，按场景比例推算另一边并取整；都不指定时，长边默认 512 像素。同时指定宽高会覆盖场景比例。旧 JSON 缺少比例时维持原行为，未指定的边各默认 512。多视图要自动推算尺寸时，各场景保存的比例须一致。
 
 预览只从非空气体素提取近似表面，不模拟颜色、透光或光照。若材料表没有空气，整个体积可能显示为实心长方体。细小结构可能在采样中丢失，可将 `--resolution` 从默认 192 提高至 256 或 384。此参数只影响预览网格，不影响最终渲染。
 
@@ -128,7 +130,7 @@ uv run utility/view_voxel.py \
 
 - 固定渲染 400–700 nm、间隔 10 nm 的 31 个单色波段；
 - 默认每个波段使用同一个 seed 渲染一次；指定 SPP 检查点后按增量分批渲染；
-- 默认 seed 为 `61000`，默认每波段 `64 spp`，默认分辨率为 `512 × 512`；
+- 默认 seed 为 `61000`，默认每波段 `64 spp`，未保存画幅的默认分辨率为 `512 × 512`；
 - 默认开启体素面介质 BSDF，相对折射率为 `1.5`，最大路径深度为 `96`；
 - 默认关闭环境光，使用随相机移动的矩形 D65 面光源，每个视角独立自动测光；
 - 材料的光谱消光系数和反照率来自 `config/Material/`；
@@ -167,7 +169,11 @@ uv run Render/render_voxel.py --light area --no-auto-meter --output-dir outputs/
 
 ### 树脂与空气界面
 
-默认使用 `--boundary-shape voxel --boundary-ior 1.5 --max-depth 96`。树脂相对空气的折射率由所有材料和波段共用，默认值不是实测材料常数。可单独覆盖形状或折射率，用 `--boundary-ior 1.00` 做同一算法、无折射率差的对照。`--no-boundary` 不能与 `--boundary-ior` 或 `--boundary-shape` 同用。例如用[从 GCVF 转好的数据](gcvf-rendering.md)渲染色轮：
+默认使用 `--boundary-shape voxel --boundary-ior 1.5 --max-depth 96`。默认所有材料和波段共用同一折射率，默认值不是实测材料常数。可单独覆盖形状或折射率，用 `--boundary-ior 1.00` 做同一算法、无折射率差的对照。`--no-boundary` 不能与 `--boundary-ior` 或 `--boundary-shape` 同用。
+
+使用联合拟合的材料表时，除 `--material-dir` 之外，还需显式指定 `--material-settings config/Material/settings.json` 以读取全局 `g` 与各波段的 `n`。该文件须包含 400–700 nm 的 `wavelengths_nm` 和顺序一致的 31 个折射率，`layer_thickness_um` 应与材料标定层厚一致。该选项与 `--boundary-ior`、`--no-boundary` 互斥，不会自动补齐缺失材料的 CSV。
+
+例如用[从 GCVF 转好的数据](gcvf-rendering.md)渲染色轮：
 
 ```bash
 base=outputs/colorwheel_flat_tri_j850

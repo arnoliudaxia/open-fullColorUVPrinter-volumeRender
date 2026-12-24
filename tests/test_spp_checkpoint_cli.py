@@ -59,6 +59,47 @@ class SppCheckpointCliTest(unittest.TestCase):
                     rgb = self.render(Path(tmp) / case, 5, 61000, *flags, expected_light="area")
                     self.assertGreater(float(rgb.mean()), 0)
 
+    def test_saved_frame_and_fitted_material_settings(self):
+        from Render._voxel_renderer import image_size, material_settings
+        from Render.scene_layout import scene_layout_from_dict
+
+        source = ROOT / 'examples/Part0OnWhiteNoBlack/part0_layout.json'
+        scene = json.loads(source.read_text(encoding='utf-8'))
+        legacy = scene_layout_from_dict(scene)
+        self.assertEqual(image_size(None, None, [legacy]), (512, 512))
+        self.assertEqual(image_size(640, None, [legacy]), (640, 512))
+        scene['camera']['aspect_ratio'] = '3:4'
+        tall = scene_layout_from_dict(scene)
+        self.assertEqual(image_size(None, None, [tall]), (384, 512))
+        self.assertEqual(image_size(None, 800, [tall]), (600, 800))
+        scene['camera']['aspect_ratio'] = '16:9'
+        wide = scene_layout_from_dict(scene)
+        self.assertEqual(image_size(1024, None, [wide]), (1024, 576))
+        with self.assertRaisesRegex(ValueError, 'aspect ratios differ'):
+            image_size(800, None, [tall, wide])
+        self.assertEqual(image_size(256, 256, [wide]), (256, 256))
+
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            config = folder / 'scene.json'
+            config.write_text(json.dumps(scene))
+            settings = folder / 'settings.json'
+            indices = [1.54 - .001 * i for i in range(31)]
+            data = dict(wavelengths_nm=list(range(400, 701, 10)), n=indices, g=.72, layer_thickness_um=14)
+            settings.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, 'layer_thickness_um'):
+                material_settings(settings, 27)
+            subprocess.run([
+                sys.executable, 'Render/render_voxel.py', '--gpus', '0', '--scene-config', str(config),
+                '--material-settings', str(settings), '--width', '32', '--spp', '2',
+                '--material-reference-layer-um', '14', '--output-dir', str(folder),
+            ], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+            run = json.loads((folder / 'run_metadata.json').read_text())
+            self.assertEqual(run['g'], .72)
+            self.assertEqual([b['boundary_ior'] for b in run['bands']], indices)
+            with np.load(folder / 'spectral_rgb.npz') as result:
+                self.assertEqual(result['radiance'].shape, (18, 32, 31))
+
     def test_weighted_checkpoints(self):
         import mitsuba as mi  # Bitmap I/O requires no global variant selection.
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Sequence
@@ -29,6 +30,7 @@ class SceneLayout:
     area_light_d65_scale: float = 0.0
     camera_light: bool = False
     auto_meter: bool = False
+    camera_aspect_ratio: str | None = None
 
     def __post_init__(self) -> None:
         # Recompute the pose even when a caller moves the camera with replace().
@@ -69,6 +71,8 @@ class SceneLayout:
                 "scale": self.environment_d65_scale,
             },
         }
+        if self.camera_aspect_ratio is not None:
+            result["camera"]["aspect_ratio"] = self.camera_aspect_ratio
         if self.camera_light:
             assert self.area_light_size is not None
             result["area_light"] = {
@@ -210,6 +214,11 @@ def validate_scene_layout(layout: SceneLayout) -> None:
         raise ValueError("camera.up must not be parallel to the viewing direction")
     if not 1.0 <= layout.camera_fov_degrees < 179.0:
         raise ValueError("camera.fov_degrees must be in [1, 179)")
+    ratio = layout.camera_aspect_ratio
+    if ratio is not None and (
+        not isinstance(ratio, str) or not re.fullmatch(r"[1-9][0-9]*:[1-9][0-9]*", ratio)
+    ):
+        raise ValueError("camera.aspect_ratio must be a positive integer ratio, e.g. '16:9'")
     if layout.camera_light:
         if layout.environment_d65_scale != 0.0:
             raise ValueError("environment.scale must be zero for camera_rectangle_d65")
@@ -274,6 +283,7 @@ def scene_layout_from_dict(data: object) -> SceneLayout:
         camera_fov_degrees=_finite_float(
             camera.get("fov_degrees"), "camera.fov_degrees"
         ),
+        camera_aspect_ratio=camera.get("aspect_ratio"),
         environment_d65_scale=_finite_float(
             environment.get("scale"), "environment.scale"
         ),

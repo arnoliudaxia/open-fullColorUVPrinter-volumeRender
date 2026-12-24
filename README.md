@@ -52,17 +52,17 @@ uv run utility/view_voxel.py \
 
 **2. 选择机位。** 先选画幅，再用左键旋转、右键平移、滚轮缩放。点击「下载场景」，将下载的 JSON 放到仓库的 `outputs/camera.json`。按 Ctrl+C 停止服务。
 
-**3. 用选定机位渲染。** 以下命令使用默认样例和 1:1 画幅。先用低采样检查效果，确认后再提高分辨率和采样数。
+**3. 用选定机位渲染。** 以下命令使用默认样例并从场景 JSON 读取画幅，按指定宽度自动计算高度。先用低采样检查效果，确认后再提高分辨率和采样数。
 
 ```bash
 uv run Render/render_voxel.py --scene-config outputs/camera.json \
-  --width 256 --height 256 --spp 16 --output-dir outputs/preview
+  --width 256 --spp 16 --output-dir outputs/preview
 
 uv run Render/render_voxel.py --scene-config outputs/camera.json \
-  --width 1024 --height 1024 --spp 256 --output-dir outputs/final
+  --width 1024 --spp 256 --output-dir outputs/final
 ```
 
-场景 JSON 不包含体素路径、材料映射、DPI、层厚或画幅。使用自己的模型时，取景和渲染要传入相同的数据与物理尺寸参数，并保持相同的宽高比。详见[网页调整体素视角](docs/rendering.md#网页调整体素视角)。
+取景器复制或下载的 JSON 会保存 `camera.aspect_ratio`（如 `"16:9"`），不包含体素路径、材料映射、DPI 或层厚。旧场景未保存比例时，请同时指定 `--width` 和 `--height`。使用自己的模型时，取景和渲染要传入相同的数据与物理尺寸参数。详见[网页调整体素视角](docs/rendering.md#网页调整体素视角)。
 
 Mitsuba 体素渲染**默认启用树脂与空气之间的介质 BSDF**，相当于 `--boundary-shape voxel --boundary-ior 1.5 --max-depth 96`。用 `--no-boundary` 关闭界面反射与折射；要复现旧默认值，再加 `--max-depth 12`。体素面检测的近似与限制见[树脂与空气界面](docs/rendering.md#树脂与空气界面)。
 
@@ -118,6 +118,7 @@ Mitsuba 体素渲染**默认启用树脂与空气之间的介质 BSDF**，相当
 
 - [渲染命令与输入输出](docs/rendering.md)
 - [Vox4：Stable62 六视角打印预览](docs/vox4-rendering.md)
+- [CMYKW 材料光谱联合反演](Experiment/joint-fit/README.md) · [离线实验报告](Experiment/joint-fit/results/index.html)
 - [J850 色轮：实拍、Vox4、介质边界与路径深度对照实验](Experiment/colorwheel-j850/README.md)
 - [变色龙 vox4：单卡耗时、采样器和重要性采样对照实验](Experiment/chameleon-vox4/README.md)
 - [从 GCVF 切片到光谱体渲染](docs/gcvf-rendering.md)

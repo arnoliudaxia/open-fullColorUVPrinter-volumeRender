@@ -74,6 +74,25 @@ class SceneLayoutTest(unittest.TestCase):
                 ):
                     self.assertAlmostEqual(actual, 1.1 * camera)
 
+    def test_optional_camera_aspect_ratio_round_trip(self):
+        legacy = scene_layout_from_dict(self.scene)
+        self.assertIsNone(legacy.camera_aspect_ratio)
+        self.assertNotIn("aspect_ratio", legacy.to_dict()["camera"])
+        for ratio in ("1:1", "4:3", "3:4", "16:9", "9:16", "21:9", "1920:1080"):
+            with self.subTest(ratio=ratio):
+                self.scene["camera"]["aspect_ratio"] = ratio
+                layout = scene_layout_from_dict(self.scene)
+                self.assertEqual(layout, replace(legacy, camera_aspect_ratio=ratio))
+                self.assertEqual(layout.to_dict()["camera"], self.scene["camera"])
+                self.assertEqual(scene_layout_from_dict(layout.to_dict()), layout)
+
+    def test_invalid_camera_aspect_ratio(self):
+        for ratio in (1, True, [4, 3], "", "4/3", "0:1", "1:0", "-1:2", "1.5:1",
+                      "1:2:3", "4 : 3", "4:3\n", "01:1"):
+            with self.subTest(ratio=ratio), self.assertRaisesRegex(ValueError, "camera.aspect_ratio"):
+                self.scene["camera"]["aspect_ratio"] = ratio
+                scene_layout_from_dict(self.scene)
+
     def test_omitted_lighting_and_camera_light_defaults(self):
         layout = scene_layout_from_dict(self.scene)
         self.assert_default_light(layout)

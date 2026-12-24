@@ -149,6 +149,43 @@ class PackedMaterialGrid:
         return (packed_value >> ((ix & 1) * 4)) & 0x0F
 
 
+def image_size(width, height, layouts):
+    """Respect a saved frame when either dimension is unspecified."""
+    if width is not None and height is not None:
+        return width, height
+    aspects = {layout.camera_aspect_ratio for layout in layouts if layout.camera_aspect_ratio}
+    if not aspects:
+        return (512 if width is None else width, 512 if height is None else height)
+    ratios = {int(w) / int(h) for w, h in (value.split(':') for value in aspects)}
+    if len(ratios) > 1:
+        raise ValueError('Scene aspect ratios differ; render separately or specify both --width and --height')
+    ratio = ratios.pop()
+    if width is None and height is None:
+        if ratio >= 1:
+            width = 512
+        else:
+            height = 512
+    if height is None:
+        return width, max(1, round(width / ratio))
+    return max(1, round(height * ratio)), height
+
+
+def material_settings(path: Path, reference_um: float):
+    """Read the joint-fit HG and 31-band dielectric parameters as a unit."""
+    data = json.loads(path.read_text(encoding='utf-8-sig'))
+    if not isinstance(data, dict) or data.get('wavelengths_nm') != list(range(400, 701, 10)):
+        raise ValueError('Material settings require wavelengths_nm 400..700 at 10 nm intervals')
+    if data.get('layer_thickness_um') != reference_um:
+        raise ValueError('Material settings layer_thickness_um differs from --material-reference-layer-um')
+    g, ior = data.get('g'), data.get('n')
+    if type(g) not in (float, int) or not -1 < g < 1:
+        raise ValueError('Material settings require -1 < g < 1')
+    if not isinstance(ior, list) or len(ior) != len(D65_BAND_AVERAGES) or not all(
+            type(n) in (float, int) and math.isfinite(n) and n >= 1 for n in ior):
+        raise ValueError('Material settings require 31 finite refractive indices n >= 1')
+    return float(g), tuple(ior)
+
+
 def parse_args(configure_parser=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -203,8 +240,8 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
     )
     parser.add_argument("--scene-units-per-mm", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=61000)
-    parser.add_argument("--width", type=int, default=512)
-    parser.add_argument("--height", type=int, default=512)
+    parser.add_argument("--width", type=int, help="Width in pixels; omit to follow the scene aspect ratio")
+    parser.add_argument("--height", type=int, help="Height in pixels; omit to follow the scene aspect ratio")
     parser.add_argument(
         "--spp", type=int, default=64,
         help="Samples per pixel per wavelength; any positive integer (default: %(default)s)",
@@ -221,6 +258,9 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
     boundary.add_argument(
         "--boundary-ior", type=float, default=1.5,
         help="Relative resin/air IOR >= 1 (default: %(default)s)",
+    )
+    boundary.add_argument(
+        "--material-settings", type=Path, help="Fitted settings.json with g and per-wavelength resin/air n",
     )
     boundary.add_argument(
         "--no-boundary", dest="boundary_ior", action="store_const", const=None,
@@ -250,6 +290,12 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         args.y_dpi = args.xy_dpi
     if args.material_reference_layer_um is None:
         args.material_reference_layer_um = args.layer_thickness_um
+    try:
+        args.width, args.height = image_size(
+            args.width, args.height, (load_scene_layout(path) for path in args.scene_configs)
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     positive = {
         "xy-dpi": args.xy_dpi,
         "x-dpi": args.x_dpi,
@@ -273,9 +319,14 @@ def parse_args(configure_parser=None) -> argparse.Namespace:
         args.boundary_shape = args.boundary_shape or "voxel"
     elif args.boundary_shape is not None:
         parser.error("--boundary-shape cannot be combined with --no-boundary")
+    args.hg_g = HG_G
     try:
+        if args.material_settings:
+            args.hg_g, args.boundary_ior = material_settings(
+                args.material_settings, args.material_reference_layer_um
+            )
         args.spp_checkpoints = intermediate_spp(args.spp_checkpoints, args.spp)
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
         parser.error(str(exc))
     return args
 
@@ -546,10 +597,14 @@ def render_mono_bands(
     for slot, band_index in enumerate(band_indices):
         wavelength = wavelengths[band_index]
         band_started = time.perf_counter()
+        band_args = args
+        if args.material_settings:
+            band_args = argparse.Namespace(**vars(args))
+            band_args.boundary_ior = args.boundary_ior[band_index]
         for view, (layout, sensor) in enumerate(zip(layouts, sensors, strict=True)):
             array = trace(
-                args, grid, layer_scene, materials, band_index, layout, sensor,
-                largest_extent, float(D65_BAND_AVERAGES[band_index]), HG_G,
+                band_args, grid, layer_scene, materials, band_index, layout, sensor,
+                largest_extent, float(D65_BAND_AVERAGES[band_index]), args.hg_g,
             )
             expected = (args.height, args.width)
             if array.shape != expected or not np.all(np.isfinite(array)):
@@ -560,6 +615,7 @@ def render_mono_bands(
             {
                 "band_index": band_index,
                 "wavelength_nm": float(wavelength),
+                "boundary_ior": band_args.boundary_ior,
                 "d65_band_average": float(D65_BAND_AVERAGES[band_index]),
                 "render_seconds": elapsed,
                 "rendered_view_count": view_count,
@@ -857,7 +913,10 @@ def write_render_results(
         "max_depth": args.max_depth,
         "hide_emitters": True,
         "phase_function": "hg",
-        "g": HG_G,
+        "g": args.hg_g,
+        "material_settings": str(args.material_settings.resolve()) if args.material_settings else None,
+        "width": args.width,
+        "height": args.height,
         "geometry": run["geometry"],
         "camera": cameras[0],
         "cameras": cameras,

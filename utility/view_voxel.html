@@ -12,7 +12,7 @@
 <header><strong><b>◈ VOXEL</b>　取景器</strong><span id="file"></span></header>
 <main><section><div id="error"></div><canvas id="view" width="800" height="800"></canvas>
 <footer><span>左键旋转</span><span>右键 / Shift 平移</span><span>滚轮缩放</span><span>双击复位</span></footer></section>
-<aside><div class="row"><b>外形预览</b><select id="ratio" aria-label="画幅"><option value="1">1 : 1</option><option value="1.3333333333">4 : 3</option><option value="1.7777777778">16 : 9</option><option value="0.75">3 : 4</option><option value="0.5625">9 : 16</option></select></div>
+<aside><div class="row"><b>外形预览</b><select id="ratio" aria-label="画幅"><option value="1:1">1 : 1</option><option value="4:3">4 : 3</option><option value="16:9">16 : 9</option><option value="3:4">3 : 4</option><option value="9:16">9 : 16</option></select></div>
 <p><small id="size"></small></p><small>仅显示几何轮廓，不模拟材料与光谱。</small><hr>
 <h3>沿坐标轴观察</h3><div id="presets"></div>
 <div class="row"><button id="fit">居中适配</button><button id="reset">初始机位</button></div><hr>
@@ -20,7 +20,7 @@
 <div class="row"><label for="roll">画面旋转</label><output id="angle"></output></div><input id="roll" type="range" min="-180" max="180" step="1" value="0">
 <div class="row"><label><input id="grid" type="checkbox"> 三分线</label><label><input id="black" type="checkbox"> 黑色背景</label></div>
 <pre id="coords"></pre><hr><label for="name">场景文件</label><input id="name" type="text" value="camera.json">
-<div class="row"><button id="copy">复制 JSON</button><button id="save" class="primary">下载场景 ↓</button></div><small id="message">保留体积、环境光和面光源设置</small></aside></main>
+<div class="row"><button id="copy">复制 JSON</button><button id="save" class="primary">下载场景 ↓</button></div><small id="message">复制和下载均保存画幅、机位、体积和光照设置</small></aside></main>
 <script>
 'use strict';
 const data=__MODEL__;
@@ -71,31 +71,35 @@ const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,k
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), unit=a=>mul(a,1/Math.hypot(...a));
 const cross=([x,y,z],[u,v,w])=>[y*w-z*v,z*u-x*w,x*v-y*u];
 const turn=(a,n,t)=>add(add(mul(a,Math.cos(t)),mul(cross(n,a),Math.sin(t))),mul(n,dot(n,a)*(1-Math.cos(t))));
-const original=data.scene.camera;
-let target,back,up,distance,fov,roll;
-const aspect=()=>Number($('ratio').value), tangent=()=>Math.tan(fov*Math.PI/360);
-const right=()=>unit(cross(up,back)), eye=()=>add(target,mul(back,distance));
+const original=data.scene.camera,ratio=$('ratio'),initialRatio=original.aspect_ratio??'1:1';
+if(typeof initialRatio!=='string'||!/^[1-9]\d*:[1-9]\d*$/.test(initialRatio))fail('画幅比例应为正整数比，例如 16:9');
+if(![...ratio.options].some(o=>o.value===initialRatio))ratio.add(new Option(initialRatio,initialRatio));
+let target,back,up,distance,fov,roll,pose;
+function aspect(){const [w,h]=ratio.value.split(':');return w/h}
+const tangent=()=>Math.tan(fov*Math.PI/360),right=()=>unit(cross(up,back));
+// Keep the exact input pose until a camera edit, not a resize or aspect change.
+function updatePose(){pose={position:add(target,mul(back,distance)),target,up};draw()}
 function reset(){
   target=original.target.slice();const delta=sub(original.position,target);
   distance=Math.hypot(...delta);back=unit(delta);up=original.up;
   up=unit(cross(back,right()));fov=original.fov_degrees;roll=0;
-  $('fov').value=fov;$('roll').value=0;draw();
+  pose=original;ratio.value=initialRatio;$('fov').value=fov;$('roll').value=0;resize();
 }
 const uniforms={};
 for(const key of ['eye','rightAxis','vertical','forward','projection'])uniforms[key]=gl.getUniformLocation(program,key);
 function draw(){
   gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  gl.uniform3fv(uniforms.eye,eye());gl.uniform3fv(uniforms.forward,mul(back,-1));
+  gl.uniform3fv(uniforms.eye,pose.position);gl.uniform3fv(uniforms.forward,mul(back,-1));
   gl.uniform3fv(uniforms.vertical,up);gl.uniform3fv(uniforms.rightAxis,right());
   gl.uniform2f(uniforms.projection,1/tangent(),aspect()/tangent());
   gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0);
   $('degrees').textContent=fov.toFixed(1)+'°';$('angle').textContent=roll+'°';
   const fmt=v=>v.map(n=>n.toFixed(3).padStart(7)).join(' ');
-  $('coords').textContent='位置 '+fmt(eye())+'\n目标 '+fmt(target)+'\n向上 '+fmt(up);
+  $('coords').textContent='位置 '+fmt(pose.position)+'\n目标 '+fmt(target)+'\n向上 '+fmt(pose.up);
 }
 function fit(){
   let lo=[Infinity,Infinity,Infinity],hi=mul(lo,-1);
-  const r=right();
+  const r=right(),a=aspect();
   for(let i=0;i<points.length;i+=6){
     const p=points.subarray(i,i+3),v=[dot(r,p),dot(up,p),dot(back,p)];
     for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],v[k]);hi[k]=Math.max(hi[k],v[k])}
@@ -104,10 +108,10 @@ function fit(){
   distance=.01;
   for(let i=0;i<points.length;i+=6){
     const p=points.subarray(i,i+3);
-    const span=Math.max(Math.abs(dot(p,r)-mid[0]),Math.abs(dot(p,up)-mid[1])*aspect());
+    const span=Math.max(Math.abs(dot(p,r)-mid[0]),Math.abs(dot(p,up)-mid[1])*a);
     distance=Math.max(distance,dot(p,back)-mid[2]+span*1.14/tangent()+.002);
   }
-  draw();
+  updatePose();
 }
 for(let k=0;k<3;k++)for(const sign of [1,-1]){
   const button=document.createElement('button');button.textContent=(sign>0?'+':'−')+'XYZ'[k];
@@ -130,10 +134,10 @@ canvas.onpointermove=e=>{
     back=turn(back,up,-dx*4);const r=right();
     back=unit(turn(back,r,-dy*4));up=unit(cross(back,r));
   }
-  draw();
+  updatePose();
 };
-canvas.onwheel=e=>{e.preventDefault();distance=Math.max(.01,Math.min(500,distance*Math.exp(Math.sign(e.deltaY)*.075)));draw()};
-$('roll').oninput=e=>{const v=+e.target.value;up=turn(up,back,(v-roll)*Math.PI/180);roll=v;draw()};
+canvas.onwheel=e=>{e.preventDefault();distance=Math.max(.01,Math.min(500,distance*Math.exp(Math.sign(e.deltaY)*.075)));updatePose()};
+$('roll').oninput=e=>{const v=+e.target.value;up=turn(up,back,(v-roll)*Math.PI/180);roll=v;updatePose()};
 $('fov').oninput=e=>{fov=+e.target.value;draw()};
 $('fit').onclick=fit;$('reset').onclick=canvas.ondblclick=reset;
 function resize(){
@@ -142,17 +146,17 @@ function resize(){
   canvas.width=Math.round(w*devicePixelRatio);canvas.height=Math.round(canvas.width/a);draw();
 }
 window.onresize=resize;
-$('ratio').onchange=()=>{resize();fit()};
+ratio.onchange=resize;
 const guide=document.createElement('div');guide.style.cssText='position:fixed;pointer-events:none;border:1px solid #ffffff55;display:none';document.body.append(guide);
 function guides(){const box=canvas.getBoundingClientRect();Object.assign(guide.style,{display:$('grid').checked?'block':'none',left:box.x+'px',top:box.y+'px',width:box.width+'px',height:box.height+'px',border:'none',background:'linear-gradient(90deg,transparent 33.25%,#ffffff59 33.33%,transparent 33.5%,transparent 66.5%,#ffffff59 66.67%,transparent 66.8%),linear-gradient(transparent 33.25%,#ffffff59 33.33%,transparent 33.5%,transparent 66.5%,#ffffff59 66.67%,transparent 66.8%)'})}
 $('grid').onchange=window.onscroll=guides;new ResizeObserver(guides).observe(canvas);
 $('black').onchange=e=>canvas.style.background=e.target.checked?'black':'';
-function scene(){return JSON.stringify({...data.scene,camera:{position:eye(),target,up,fov_degrees:fov}},null,2)+'\n'}
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(scene());$('message').textContent='场景已复制'}catch{prompt('复制场景 JSON',scene())}};
+function scene(){return JSON.stringify({...data.scene,camera:{...pose,fov_degrees:fov,aspect_ratio:ratio.value}},null,2)+'\n'}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(scene());$('message').textContent='场景已复制 · 画幅 '+ratio.value}catch{prompt('复制场景 JSON',scene())}};
 $('save').onclick=()=>{
   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([scene()],{type:'application/json'}));
   link.download=($('name').value.trim()||'camera').replace(/\.json$/i,'')+'.json';link.click();
-  setTimeout(()=>URL.revokeObjectURL(link.href),2000);$('message').textContent='已导出 · 渲染时请保持同一画幅比例';
+  setTimeout(()=>URL.revokeObjectURL(link.href),2000);$('message').textContent='场景已导出 · 画幅 '+ratio.value;
 };
-reset();resize();
+reset();
 </script></html>
