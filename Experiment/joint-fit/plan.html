@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CMYKWE 材料光谱参数联合反演 · 实验方案</title>
+<style>
+:root{--ink:#132f40;--text:#2e4656;--sub:#577080;--rule:#d9e3e7;--teal:#006e69;--tint:#eaf6f3;--mono:ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace;--math:'Cambria Math','STIX Two Math','DejaVu Math TeX Gyre','Noto Sans Math',math}
+*{box-sizing:border-box}html{scroll-padding-top:88px}body{margin:0;background:#fbfcfc;color:var(--text);font:16px/1.85 system-ui,'Noto Sans CJK SC','Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums}a{color:var(--teal);text-underline-offset:.22em;text-decoration-thickness:1px}a:hover{color:#004844}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #1ca5a3;outline-offset:4px}button{font:inherit;cursor:pointer}strong,b,h1,h2,h3{color:var(--ink)}strong{font-weight:660}p,ul,ol,figure,dl,h1,h2,h3{margin:0}p+p{margin-top:.8em}sub,sup{line-height:0}code{font: .87em var(--mono);background:#edf2f4;border-radius:4px;padding:.14em .38em;color:#304a5c;overflow-wrap:anywhere}var{font:italic 1.08em Georgia,'Times New Roman',serif;color:var(--ink)}
+.bar{position:sticky;top:0;z-index:5;background:#fbfcfc;border-bottom:1px solid var(--rule)}.wrap{width:min(1190px,92%);margin:auto}.bar .wrap,.brand,.actions,.actions button,.section-title,.facts,.readouts,.bottom{display:flex;align-items:center}.bar .wrap{justify-content:space-between;height:66px}.brand{gap:12px;font-weight:650;color:var(--ink);letter-spacing:.02em}.brand span{font-size:13px;color:var(--sub);font-weight:480;border-left:1px solid #b7c8d1;padding-left:14px}.actions{gap:21px;font-size:13px}.actions a{text-decoration:none;font-weight:580}.actions button{background:white;padding:6px 13px;border-radius:6px;color:var(--ink);border:1px solid #cbd8de;gap:8px}.actions button:hover{background:var(--tint)}
+.layout{display:grid;grid-template-columns:200px minmax(0,885px);gap:clamp(38px,6.4vw,95px);padding:48px 0 67px}.side{align-self:start;position:sticky;top:112px}.eyebrow,.nav-label,.kicker,.index,.tag{font:600 12px/1.5 var(--mono);letter-spacing:.105em;color:var(--teal)}.nav-label{font-size:13px;font-family:inherit;color:var(--sub);margin:0 0 14px 14px}.side nav{display:grid;gap:4px}.side nav a{display:block;padding:8px 10px 8px 14px;border-left:2px solid #dbe5e9;text-decoration:none;color:#40596a;font-size:14px}.side nav span{font:12px var(--mono);margin-right:14px;color:#6e8797}.side nav a[aria-current],.side nav a:hover{border-color:var(--teal);color:var(--teal);background:linear-gradient(to right,#e7f3f0,transparent)}.side nav a[aria-current]{font-weight:640}.side nav a[aria-current] span{color:var(--teal)}.as-foot{font-size:12px;color:var(--sub);line-height:1.9;margin:28px 0 0 16px}.as-foot b{font-size:13px}.as-foot a{display:block;text-decoration:none;margin:4px 0}.as-foot .version{color:var(--sub);font:12px/1.7 var(--mono)}
+article{min-width:0}.eyebrow{display:flex;align-items:center;gap:10px}.eyebrow:before{content:'';width:32px;height:2px;background:#088c80}h1{font-size:clamp(29px,3.1vw,40px);letter-spacing:-.028em;line-height:1.35;margin:12px 0 14px;text-wrap:balance}.intro{font-size:17px;line-height:1.85;color:#3d5665}.facts{border-block:1px solid var(--rule);margin-top:24px;padding:18px 0;gap:0}.facts div{flex:1;display:flex;gap:5px;flex-direction:column;padding-left:clamp(12px,2.1vw,30px);border-left:1px solid var(--rule)}.facts div:first-child{border:none;padding:0}.facts dt{font-size:13px;line-height:1.5;color:var(--sub)}.facts dd{margin:0;font-weight:650;font-size:25px;line-height:1.3;color:var(--ink)}.facts small{font-size:13px;color:var(--sub);font-weight:450;margin-left:7px}.facts .accent{color:var(--teal)}
+section{margin-top:40px}.section-title{gap:13px;margin-bottom:14px}.index{font-size:14px;letter-spacing:.025em;line-height:1.35;border-bottom:2px solid #189488;padding-bottom:2px}.section-title h2{font-size:23px;line-height:1.45;letter-spacing:-.02em}.section-title:after{content:'';height:1px;background:var(--rule);flex:1;margin-left:6px}h3{font-size:16px;margin-top:20px;margin-bottom:4px}.fine,figcaption{color:var(--sub);font-size:13px;line-height:1.75}figcaption{margin-top:9px}.panel{background:white;border:1px solid var(--rule);border-radius:10px;margin:17px 0;overflow:hidden}.callout{margin-top:16px;background:#edf6f5;border-left:3px solid #198a7e;padding:12px 17px;font-size:15px;line-height:1.8}.callout strong{color:#075d59}.warn{border-color:#c08a34;background:#faf4e9}.warn strong{color:#845216}
+.flow{padding:21px 20px 15px}.stages{display:grid;grid-template-columns:repeat(4,1fr);list-style:none}.stages li{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px}.stages li:not(:last-child):after{content:'→';position:absolute;top:30%;right:-12px;font:22px var(--mono);color:#72949c}.stages svg{height:48px;width:84px;margin-bottom:4px}.stages b{font-size:15px}.stages span{font-size:12px;color:var(--sub);line-height:1.5}.loop{position:relative;margin:12px auto 0;text-align:center;font-size:13px;color:var(--teal);line-height:1.6;padding-top:8px}.loop svg{position:absolute;top:0;left:12.5%;width:75%;height:20px;overflow:visible}.loop span{display:inline-block;position:relative;background:white;padding:0 15px}
+.mathbox{display:flex;align-items:center;justify-content:safe center;gap:22px;overflow-x:auto;margin:15px 0;padding:18px 14px;background:white;border-block:1px solid var(--rule);font-size:20px;line-height:1.5;color:var(--ink)}math{font-family:var(--math);math-style:normal}.mathbox math{display:block math;flex:none}.mathbox.split{flex-wrap:wrap;column-gap:32px;row-gap:15px}.param{display:flex;flex-wrap:wrap;align-items:center;gap:9px 22px;margin:14px 0 12px}.param>div{display:flex;align-items:center;gap:12px}.param b{font:italic 24px Georgia,serif;color:var(--teal)}.param code{font-size:13px}.param span{font-size:14px}.inks{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;margin:12px 0}.inks span{display:flex;gap:7px;align-items:center}.inks i{font:650 13px/23px var(--mono);background:var(--chip);color:var(--fg,white);border-radius:5px;min-width:23px;text-align:center;border:1px solid #102d4314}.inline-math{font-family:Georgia,'Times New Roman',serif;font-size:1.09em;white-space:nowrap}
+.plot{display:grid;grid-template-columns:minmax(0,1fr) 195px;gap:20px;padding:15px 22px 12px}.plot svg{width:100%;display:block;touch-action:pan-y}.plot .fine{font-size:12px}.readouts{flex-direction:column;align-items:stretch;justify-content:center;border-left:1px solid var(--rule);padding-left:21px;gap:6px}.readouts output{display:block;font:600 21px/1.3 var(--mono);color:var(--teal)}.readouts .nm{color:var(--ink)}.readouts label{font-size:13px;display:flex;align-items:center;gap:8px}.readouts input{width:100%;accent-color:var(--teal);margin:2px 0;cursor:pointer}.pair{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;gap:8px}.pair output{font-size:18px}.plot .legend{display:flex;align-items:center;justify-content:space-between}.kicker{letter-spacing:.03em;font-size:13px}.chart-text{font:13px/1.4 var(--mono);fill:#506878}.panel .table{margin:0}.table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;margin:15px 0;line-height:1.6}.table td,.table th{padding:10px 15px;border-bottom:1px solid #e2eaed;vertical-align:middle}.table th{font-weight:580;color:#425e6e;background:#f1f5f6;font-size:13px}.table tr:last-child td{border-bottom:0}.table td:first-child{font-weight:620;color:var(--ink);white-space:nowrap}.counts .n{text-align:center}.counts .n:first-letter{font-variant-numeric:tabular-nums}.rows{display:grid;gap:10px;margin:16px 0;padding-left:24px}.rows li{padding-left:3px}.rows li::marker{color:var(--teal);font:600 14px var(--mono)}.loss-label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:16px 0 0}.loss-label h3{margin:0}.loss-label+.mathbox{margin-top:8px}.combine{display:flex;align-items:center;gap:18px;font-size:15px;margin-top:16px}.combine math{font-size:19px;color:var(--teal);flex:none}.bottom{justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:28px;padding-top:15px;border-top:1px solid var(--rule);color:var(--sub);font-size:13px}.bottom div{display:flex;gap:15px;flex-wrap:wrap}.bottom a{text-decoration:none}.printed{display:none}
+@media(max-width:1040px){.layout{grid-template-columns:170px minmax(0,1fr);gap:30px}.side nav a{padding-left:10px}.side nav span{margin-right:9px}.plot{gap:12px;grid-template-columns:minmax(0,1fr) 170px}.readouts{padding-left:12px}.flow{padding-inline:12px}.stages span{font-size:11px}}
+@media(max-width:900px){.layout{display:block;max-width:790px;padding-top:0}.side{position:static;padding:12px 0 22px}.nav-label,.as-foot{display:none}.side nav{display:flex;flex-wrap:wrap;gap:4px 13px}.side nav a{border:none;font-size:13px;padding:3px 3px}.side nav a[aria-current]{background:none}.side nav span{margin-right:5px}.bar .wrap{height:57px}.stages span{font-size:12px}.wrap{width:92%}section{margin-top:33px}}
+@media(max-width:650px){body{font-size:15px;line-height:1.8}.wrap{width:91%}.brand{font-size:14px;gap:8px}.brand span,.actions a{display:none}.actions button{font-size:12px;padding:5px 8px;gap:6px}.side nav{display:grid;grid-template-columns:repeat(3,1fr);gap:5px 4px}.side nav a{font-size:12px;padding:0}.side nav span{font-size:10px}.side{padding-bottom:21px}.intro{font-size:15px}h1{font-size:28px;letter-spacing:-.02em}.facts{display:grid;grid-template-columns:repeat(2,1fr);row-gap:15px;margin-top:15px;padding:13px 0}.facts div{gap:2px;padding-left:19px}.facts div:nth-child(odd){padding-left:0;border:none}.facts dd{font-size:22px}.facts dt,.facts small{font-size:12px}.section-title h2{font-size:20px}.section-title{gap:10px;margin-bottom:10px}.stages{grid-template-columns:1fr;gap:10px}.stages li{display:grid;grid-template-columns:84px minmax(0,1fr);text-align:left;gap:0 15px;padding-bottom:9px;border-bottom:1px dashed var(--rule)}.stages svg{grid-row:span 2;margin:0}.stages li:not(:last-child):after{content:'↓';right:7px;font-size:16px}.loop{margin-top:4px}.loop svg{display:none}.loop span{padding:0}.loop span:before{content:'↩  '}.flow{padding:16px}.mathbox{font-size:clamp(11px,3.53vw,18px);padding:16px 2px;gap:10px}.mathbox.split{font-size:16px}.param>div{gap:8px}.param b{font-size:21px}.param code{font-size:12px}.callout{padding:10px 13px;font-size:14px}.plot{display:block;padding:12px}.readouts{margin-top:5px;border:none;border-top:1px solid var(--rule);padding:10px 0 0;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:8px 12px}.readouts output,.pair output{font-size:16px}.readouts .fine{grid-column:1/-1}.table th,.table td{padding:8px 7px;font-size:12px}.combine,.loss-label{flex-wrap:wrap;gap:6px}.combine math{font-size:17px}.table td:first-child{white-space:normal}.panel{margin:13px 0}.rows{gap:8px}.inks{gap:7px 13px}.bottom div{gap:10px}.layout{padding-bottom:27px}}
+@page{size:A4;margin:14mm 15mm 13mm}
+@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{font-size:10pt;line-height:1.56;background:white}.layout{display:block;padding:0}.wrap{width:100%;max-width:none}.bar,.side,.range,.bottom,.readouts input,.screen{display:none}.printed{display:block}.sheet+.sheet{break-before:page}.sheet{margin:0}.sheet>section:first-child{margin-top:0}.intro{font-size:11pt;line-height:1.7}h1{font-size:23pt;margin:7px 0}h3{font-size:11pt;margin-top:10px}.section-title h2{font-size:14pt}section{margin-top:21px}.section-title{margin-bottom:8px}.callout{font-size:10pt;margin-top:9px;padding:8px 12px}.fine,figcaption,.facts dt,.facts small{font-size:9pt}.facts{padding:10px 0;margin-top:13px}.facts dd{font-size:15pt}.mathbox{margin:9px 0;padding:10px 0;font-size:14pt;overflow:visible}.param,.inks,.panel,.rows{margin:10px 0}.panel,.mathbox,.callout,.rows li{break-inside:avoid}.flow{padding:11px}.plot{grid-template-columns:minmax(0,1fr) 175px;padding:10px 13px}.readouts{gap:8px}.readouts output{font-size:14pt}.rows{gap:5px}.loss-label{margin-top:10px}.table td,.table th{padding:6px 10px;font-size:9.5pt}.combine{font-size:10pt}.stages b{font-size:10pt}.stages span{font-size:8.5pt}.stages svg{height:41px}.loop{margin-top:5px}.printed{font-size:9pt;color:var(--sub);margin-top:12px}a{text-decoration:none;color:inherit}}
+@media print{
+ #dispersion .plot{grid-template-columns:minmax(0,1fr) 185px;padding:5px 12px;gap:8px}
+ #dispersion .plot svg{height:110px}#dispersion .legend{display:none}
+ .sheet:nth-child(2) .mathbox{margin:6px 0;padding:5px 0;font-size:12pt}
+ .sheet:nth-child(2) .callout{padding:6px 10px;line-height:1.5}
+ .sheet:nth-child(2) .panel{margin:8px 0}.sheet:nth-child(2) .table td,.sheet:nth-child(2) .table th{padding:4px 8px;line-height:1.5}
+ #loss{margin-top:16px}#loss .combine{margin-top:10px}#loss .loss-label{margin-top:7px}
+}
+</style>
+</head>
+<body id="top">
+<header class="bar"><div class="wrap">
+ <div class="brand"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#15384b"/><g fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M6 22C10 22 10 8 15 8S18 21 26 21" stroke="#72e2cf"/><path d="M6 15C13 15 11 22 19 14S22 10 26 9" stroke="#ffce69"/></g></svg>全彩 UV 打印<span>光学标定实验</span></div>
+ <div class="actions"><a href="../../config/光谱数据/色差仪光谱.html">查看实测光谱 ↗</a><button type="button" onclick="window.print()"><svg width="16" height="16" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true"><path d="M4 6V2h10v4M4 13H2V6h14v7h-2M4 10h10v6H4zM12 8h2"/></svg>打印 / PDF</button></div>
+</div></header>
+<div class="layout wrap">
+ <aside class="side">
+  <div class="nav-label">实验方案</div>
+  <nav aria-label="章节目录">
+   <a href="#forward" aria-current="location"><span>01</span>正视观测</a>
+   <a href="#parameters"><span>02</span>材料参数</a>
+   <a href="#dispersion"><span>03</span>折射率与边界</a>
+   <a href="#loss"><span>04</span>光谱损失</a>
+   <a href="#gradients"><span>05</span>数值梯度</a>
+   <a href="#rank"><span>06</span>可辨识性</a>
+  </nav>
+  <div class="as-foot"><b>输入数据</b><a href="../../config/光谱数据/色差仪光谱.csv">原始光谱 CSV ↗</a><a href="../../config/光谱数据/色差仪光谱.layers.json">样品层结构 JSON ↗</a><a href="../../config/光谱数据/漫反射硫酸钡朗播体校准板反射率.csv">高反板参考光谱 ↗</a><div class="version">数据版本 · 8816689</div></div>
+ </aside>
+ <article>
+  <div class="sheet">
+   <div class="eyebrow">实验方案　/　光谱反演</div>
+   <h1>CMYKWE 材料光谱参数联合反演</h1>
+   <p class="intro">把所有样品放进同一个拟合问题，用蒙特卡洛体渲染预测正视反射率，同时求解各材料的吸收和散射系数。优化器通过<strong>有限差分</strong>估计梯度，不要求渲染器支持自动微分。</p>
+   <dl class="facts">
+    <div><dt>材料体系</dt><dd>6<small>种树脂</small></dd></div>
+    <div><dt>400–700 nm</dt><dd>31<small>个波段</small></dd></div>
+    <div><dt>吸收与散射系数</dt><dd class="accent">372<small>不含 g</small></dd></div>
+    <div><dt>当前数据集</dt><dd>32<small>个有效样品</small></dd></div>
+   </dl>
+   <section id="forward">
+    <div class="section-title"><span class="index">01</span><h2>只统计正视方向的反射率</h2></div>
+    <p>此前用 Adding–Doubling 先拟合黑白材料的反照率，再求光学厚度，最后固定黑白参数，拟合 CMY 的反照率和光学厚度。它与体渲染在相同观测条件下的预测高度一致。本次让所有样品共同约束材料参数，减少彩墨对白底误差的补偿。</p>
+    <figure class="panel flow" aria-label="联合优化迭代流程">
+     <ol class="stages">
+      <li><svg viewBox="0 0 84 48" aria-hidden="true"><g stroke="#fff" stroke-width="1"><path fill="#b8cdd7" d="M7 30 40 18 77 30 44 43Z"/><path fill="#e1e9ed" d="M7 24 40 12 77 24 44 37Z"/><path fill="#008b9a" d="M7 17 40 5 77 17 44 30Z"/></g></svg><b>材料与层结构</b><span>σ<sub>a</sub>、σ<sub>s</sub>、g 与层数</span></li>
+      <li><svg viewBox="0 0 84 48" aria-hidden="true"><rect x="5" y="15" width="74" height="27" rx="2" fill="#e2f2ef"/><path d="M5 15H79M5 42H79" stroke="#9eb6c1"/><path d="m15 4 9 11 6 15 13-7 11 11 8-19V3m-4 5 4-5 4 5" fill="none" stroke="#007c77" stroke-width="2" stroke-linejoin="round"/><g fill="#007c77"><circle cx="30" cy="30" r="2.5"/><circle cx="43" cy="23" r="2.5"/><circle cx="54" cy="34" r="2.5"/></g></svg><b>蒙特卡洛追踪</b><span>平均正视辐亮度</span></li>
+      <li><svg viewBox="0 0 84 48" aria-hidden="true"><path d="M6 4V42H80" fill="none" stroke="#a6bbc6"/><path d="M7 37C16 32 20 9 34 10S49 34 77 29" fill="none" stroke="#087f80" stroke-width="2.2"/><g fill="#b87718"><circle cx="10" cy="32" r="2.3"/><circle cx="20" cy="19" r="2.3"/><circle cx="31" cy="14" r="2.3"/><circle cx="42" cy="18" r="2.3"/><circle cx="53" cy="24" r="2.3"/><circle cx="64" cy="26" r="2.3"/><circle cx="75" cy="25" r="2.3"/></g></svg><b>逐波段比较</b><span>每个样品 31 个读数</span></li>
+      <li><svg viewBox="0 0 84 48" aria-hidden="true"><path d="M6 4V42H80" fill="none" stroke="#a6bbc6"/><path d="M10 7Q26 34 47 36T78 14" fill="none" stroke="#94b1ba" stroke-width="2"/><path d="M16 10 27 23 39 30 50 35" fill="none" stroke="#007c77" stroke-width="2"/><g fill="#007c77"><circle cx="16" cy="10" r="3"/><circle cx="27" cy="23" r="3"/><circle cx="39" cy="30" r="3"/><circle cx="50" cy="35" r="3.6"/></g></svg><b>更新参数</b><span>残差与数值梯度</span></li>
+     </ol>
+     <div class="loop"><svg viewBox="0 0 600 20" preserveAspectRatio="none" aria-hidden="true"><path d="M600 0V18H0V1m-4 5L0 1l4 5" fill="none" stroke="#58928e" stroke-width="1.3"/></svg><span>用新参数重新模拟，直至收敛</span></div>
+    </figure>
+    <p>用上半球均匀 D65 照明，从样品法线方向接收。每个波段把平均出射辐亮度除以同波段的入射辐亮度，得到反射率 <var>R</var>。<strong>不对出射半球积分</strong>，也不生成图像、逐像素求导或转成 RGB。</p>
+    <p class="fine">测量端为 DS-210（D/8 SCI，含镜面反射）。正视是对仪器 8° 接收方向的近似，不是完整的仪器仿真。流程图仅示意计算步骤。</p>
+   </section>
+   <section id="parameters">
+    <div class="section-title"><span class="index">02</span><h2>每种材料、每个波段只拟合两个系数</h2></div>
+    <div class="inks"><span><i style="--chip:#047da6">C</i>青（蓝）</span><span><i style="--chip:#b33672">M</i>品红（红）</span><span><i style="--chip:#f1c448;--fg:#443708">Y</i>黄</span><span><i style="--chip:#1d3040">K</i>黑</span><span><i style="--chip:white;--fg:#2f4859">W</i>白</span><span><i style="--chip:#d6efed;--fg:#035752">E</i>透明树脂</span></div>
+    <div class="param"><div><b>σ<sub>a</sub>(λ)</b><span>吸收</span><code>sigma_a_per_layer</code></div><div><b>σ<sub>s</sub>(λ)</b><span>散射</span><code>sigma_s_per_layer</code></div></div>
+    <p>6 种材料 × 31 个波段 × 2 个系数 = <strong>372 个光谱参数</strong>。Z 轴每层厚 14 µm，系数以单层为长度单位。总消光系数 <code>sigma_t_per_layer</code> 和单次散射反照率 <code>albedo</code> 从这两个量推导，不再独立优化。</p>
+    <div class="mathbox split">
+     <math aria-label="总消光系数等于吸收系数加散射系数"><msub><mi>σ</mi><mi>t</mi></msub><mo>=</mo><msub><mi>σ</mi><mi>a</mi></msub><mo>+</mo><msub><mi>σ</mi><mi>s</mi></msub></math>
+     <math aria-label="反照率等于散射系数除以总消光系数"><mi mathvariant="normal">albedo</mi><mo>=</mo><mfrac><msub><mi>σ</mi><mi>s</mi></msub><msub><mi>σ</mi><mi>t</mi></msub></mfrac></math>
+     <math aria-label="L 层光学厚度等于 L 乘以单层消光系数"><mi>τ</mi><mo>=</mo><mi>L</mi><msub><mi>σ</mi><mi>t</mi></msub></math>
+    </div>
+    <p><strong>逐层混合。</strong>在均匀、独立散射假设下，按体积分数 <var>f</var><sub>m</sub> 线性混合吸收与散射系数，再计算反照率。上下叠层保持原顺序。例如，100 层半蓝半白是 100 层均匀混合物，不是各 50 层叠放。</p>
+    <div class="mathbox split">
+     <math aria-label="混合吸收和散射系数均按体积分数加权"><msubsup><mi>σ</mi><mi>x</mi><mi mathvariant="normal">mix</mi></msubsup><mo stretchy="false">(</mo><mi>λ</mi><mo stretchy="false">)</mo><mo>=</mo><munder><mo>∑</mo><mi>m</mi></munder><msub><mi>f</mi><mi>m</mi></msub><msub><mi>σ</mi><mrow><mi>x</mi><mo>,</mo><mi>m</mi></mrow></msub><mo stretchy="false">(</mo><mi>λ</mi><mo stretchy="false">)</mo></math>
+     <math><mi>x</mi><mo>∈</mo><mo stretchy="false">{</mo><mi>a</mi><mo>,</mo><mi>s</mi><mo stretchy="false">}</mo><mo>,</mo><mspace width="0.7em"/><munder><mo>∑</mo><mi>m</mi></munder><msub><mi>f</mi><mi>m</mi></msub><mo>=</mo><mn>1</mn></math>
+    </div>
+    <p><strong>非负参数化。</strong>系数跨越多个数量级，可用 Softplus 或带偏移的对数参数化，例如 <span class="inline-math">θ = log(1 + σ / σ₀) ≥ 0</span>，其中 σ₀ 为正尺度。后者允许精确的零初值。若 σ<sub>t</sub> 为零，按无体碰撞处理，避免计算 0/0。</p>
+   </section>
+  </div>
+  <div class="sheet">
+   <section id="dispersion">
+    <div class="section-title"><span class="index">03</span><h2>折射率随波长变化，散射方向可调</h2></div>
+    <p>树脂折射率由 <strong>Sellmeier 公式</strong>给出。波长 λ 以 <strong>µm</strong> 为单位，例如 550 nm 应代入 0.55。</p>
+    <div class="mathbox">
+     <math aria-label="Sellmeier 折射率公式，波长单位为微米"><mi>n</mi><mo stretchy="false">(</mo><mi>λ</mi><mo stretchy="false">)</mo><mo>=</mo><msqrt><mn>1</mn><mo>+</mo><mfrac><mrow><mn>0.4251</mn><msup><mi>λ</mi><mn>2</mn></msup></mrow><mrow><msup><mi>λ</mi><mn>2</mn></msup><mo>+</mo><mn>0.0328</mn></mrow></mfrac><mo>+</mo><mfrac><mrow><mn>0.8176</mn><msup><mi>λ</mi><mn>2</mn></msup></mrow><mrow><msup><mi>λ</mi><mn>2</mn></msup><mo>−</mo><mn>0.0274</mn></mrow></mfrac></msqrt></math>
+    </div>
+    <figure class="panel plot">
+     <div><div class="legend"><span class="kicker">折射率 n(λ)</span><span class="fine">波长（nm）</span></div>
+      <svg id="disp" viewBox="0 0 560 180" role="img" aria-label="折射率从 400 nm 的 1.52949 单调下降至 700 nm 的 1.50481">
+       <defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="#138477" stop-opacity=".16"/><stop offset="1" stop-color="#138477" stop-opacity=".01"/></linearGradient></defs>
+       <g stroke="#dce7eb"><path d="M52 15H536M52 58H536M52 101H536M52 144H536"/></g>
+       <g class="chart-text" text-anchor="end"><text x="44" y="19">1.53</text><text x="44" y="62">1.52</text><text x="44" y="105">1.51</text><text x="44" y="148">1.50</text></g>
+       <g class="chart-text" text-anchor="middle"><text x="52" y="166">400</text><text x="132.67" y="166">450</text><text x="213.33" y="166">500</text><text x="294" y="166">550</text><text x="374.67" y="166">600</text><text x="455.33" y="166">650</text><text x="536" y="166">700</text></g>
+       <path id="area" fill="url(#wash)"/><path id="curve" stroke="#007a71" stroke-width="2.6" fill="none"/><g id="ticks" fill="#007a71"></g>
+       <path id="hair" stroke="#086e69" stroke-dasharray="3 4"/><circle id="point" r="5.4" stroke="white" stroke-width="2" fill="#006e69"/>
+      </svg>
+     </div>
+     <div class="readouts">
+      <label for="wave">波长 <output id="nm" class="nm" for="wave">550 nm</output></label>
+      <input type="range" id="wave" min="400" max="700" value="550" step="10" aria-label="波长，单位纳米">
+      <div class="pair"><var>n</var><output id="ior" for="wave">1.51081</output></div>
+      <div class="pair"><var>R₀</var><output id="fresnel" for="wave">4.139%</output></div>
+      <div class="fine">公式计算值，非拟合结果<span class="screen">。拖动滑块查看各波段。</span></div>
+     </div>
+    </figure>
+    <p>假设外部为空气、表面光滑，法向菲涅尔反射率 <span class="inline-math">R₀ = [(n − 1) / (n + 1)]²</span>，从 400 nm 的 <strong>4.382%</strong> 降至 700 nm 的 <strong>4.062%</strong>。实测图中的 4% 水平线只供对照，不是各波段共同的物理下限。</p>
+    <div class="callout warn"><strong>界面模型检查。</strong>当前 992 个读数中，有 147 个低于对应波段的 R₀，涉及 18 个样品。在完整接收镜面反射的光滑正视模型下，单靠增加体吸收无法消除这部分残差。保留原始读数，单独检查界面、测量几何及仪器响应。</div>
+    <div class="panel"><table class="table"><thead><tr><th>条件</th><th>本轮约定</th></tr></thead><tbody>
+     <tr><td>各向异性因子 g</td><td>使用 Henyey–Greenstein 相函数，<strong>初始值 0.5，允许优化</strong>，限制在 −1 &lt; g &lt; 1。是否跨材料或波长共享，需在运行前确定。</td></tr>
+     <tr><td>分层与衬底</td><td>从测量面向下读取打印层组。足够厚或无限厚按 360 层（5.04 mm）建模。下方是空气，或使用实测参考文件描述的硫酸钡高反朗伯板。衬底不计入打印层数。</td></tr>
+     <tr><td>荧光</td><td>已确认存在，本轮先忽略波长转换。得到的是这一照明和模型下的等效参数，不能据此保证换光源后仍准确。</td></tr>
+    </tbody></table></div>
+   </section>
+   <section id="loss">
+    <div class="section-title"><span class="index">04</span><h2>直接最小化反射光谱误差</h2></div>
+    <p>样品 <var>i</var>、波段 <var>k</var> 等权，<span class="inline-math">λ<sub>k</sub> = [400 + 10(k − 1)] nm</span>。将原始 CSV 的反射率百分数除以 100。RGB 和 Lab 不参与拟合。</p>
+    <div class="loss-label"><h3>数据项 · 均方误差</h3><span class="fine">N 为参与拟合的样品数</span></div>
+    <div class="mathbox">
+     <math aria-label="所有样品和三十一个波段上，预测反射率与实测反射率之差的平方均值"><msub><mi>ℒ</mi><mi mathvariant="normal">data</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mn>31</mn><mi>N</mi></mrow></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></munderover><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mn>31</mn></munderover><msup><mrow><mo>(</mo><msubsup><mi>R</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow><mi mathvariant="normal">render</mi></msubsup><mo>−</mo><msubsup><mi>R</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow><mi mathvariant="normal">measured</mi></msubsup><mo>)</mo></mrow><mn>2</mn></msup></math>
+    </div>
+    <div class="loss-label"><h3>可选正则项 · 光谱二阶差分</h3><span class="fine">θ 为变换后的吸收、散射参数向量</span></div>
+    <div class="mathbox">
+     <math aria-label="对各材料相邻三个波段的光谱参数计算二阶差分，并将范数平方求和"><msub><mi>ℒ</mi><mi mathvariant="normal">smooth</mi></msub><mo>=</mo><munder><mo>∑</mo><mi>m</mi></munder><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>2</mn></mrow><mn>30</mn></munderover><msubsup><mrow><mo>‖</mo><msub><mi>θ</mi><mrow><mi>m</mi><mo>,</mo><mi>k</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>−</mo><mn>2</mn><msub><mi>θ</mi><mrow><mi>m</mi><mo>,</mo><mi>k</mi></mrow></msub><mo>+</mo><msub><mi>θ</mi><mrow><mi>m</mi><mo>,</mo><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>‖</mo></mrow><mn>2</mn><mn>2</mn></msubsup></math>
+    </div>
+    <div class="combine"><math><mi>ℒ</mi><mo>=</mo><msub><mi>ℒ</mi><mi mathvariant="normal">data</mi></msub><mo>+</mo><mi>α</mi><msub><mi>ℒ</mi><mi mathvariant="normal">smooth</mi></msub></math><span>α ≥ 0。α = 0 为基线；增大 α 可抑制波段间的噪声振荡，但可能抹平真实的吸收峰。</span></div>
+    <div class="callout"><strong>372 维 → 31 个 12 维问题。</strong>固定 g、忽略荧光且 α = 0 时，每个波段独立拟合 6 × 2 个系数。若同时优化一个全局 g，则有 373 个变量。联合优化共享 g 或启用平滑项时，各波段仍可并行模拟，但优化相互耦合。</div>
+   </section>
+  </div>
+  <div class="sheet">
+   <section id="gradients">
+    <div class="section-title"><span class="index">05</span><h2>用公共随机数稳定有限差分</h2></div>
+    <p>把正视体渲染器视作向量函数。给定波段 <var>k</var> 和材料参数，输出所有样品的反射率向量。减去对应实测值得到残差向量 <strong>r</strong><sub>k</sub>。不必保存光子路径历史或维护自动微分计算图。</p>
+    <h3>以中心差分估计 Jacobian 的第 j 列</h3>
+    <div class="mathbox">
+     <math aria-label="在相同随机数下对第 j 个参数作正负扰动，取残差向量之差除以两倍步长"><msub><mi>J</mi><mi>k</mi></msub><mo stretchy="false">[</mo><mo>:</mo><mo>,</mo><mi>j</mi><mo stretchy="false">]</mo><mo>≈</mo><mfrac><mrow><msub><mi mathvariant="bold">r</mi><mi>k</mi></msub><mo>(</mo><mi>θ</mi><mo>+</mo><msub><mi>h</mi><mi>j</mi></msub><msub><mi mathvariant="bold">e</mi><mi>j</mi></msub><mo>;</mo><mi>ξ</mi><mo>)</mo><mo>−</mo><msub><mi mathvariant="bold">r</mi><mi>k</mi></msub><mo>(</mo><mi>θ</mi><mo>−</mo><msub><mi>h</mi><mi>j</mi></msub><msub><mi mathvariant="bold">e</mi><mi>j</mi></msub><mo>;</mo><mi>ξ</mi><mo>)</mo></mrow><mrow><mn>2</mn><msub><mi>h</mi><mi>j</mi></msub></mrow></mfrac></math>
+    </div>
+    <p class="fine">e<sub>j</sub> 为第 j 个坐标方向，h<sub>j</sub> 为差分步长，ξ 为这对模拟共用的随机数流。参数在可行域边界时改用单边差分。</p>
+    <ol class="rows">
+     <li><strong>配对采样。</strong>正负扰动共用同一组随机数（Common Random Numbers，CRN），按样品、波段、路径和散射事件配对。让两次估计的噪声尽量相抵，降低梯度方向被噪声反转的概率。</li>
+     <li><strong>检查步长。</strong>在变换后的参数空间选取扰动量。比较不同步长和不同随机种子下的导数方向；若符号不稳定，增加路径数或调整步长。路径分支改变时，公共随机数不能完全消除噪声。</li>
+     <li><strong>更新与复算。</strong>把所有样品的残差与 Jacobian 交给数值优化器。每次更新后重新模拟。最终用独立随机种子和更高采样量复算，区分真实改善与特定随机序列上的波动。</li>
+    </ol>
+   </section>
+   <section id="rank">
+    <div class="section-title"><span class="index">06</span><h2>哪些参数能从现有样品中分辨出来？</h2></div>
+    <p>按 <code>name</code> 精确匹配层描述。原始 CSV 有 45 条记录，排除 13 条蓝白比例有歧义的记录后，保留 <strong>32 个样品、992 个波段读数</strong>。以下是输入数据的覆盖情况，不是优化结果。</p>
+    <div class="panel"><table class="table counts">
+     <thead><tr><th>样品结构</th><th>打印层数与组成</th><th class="n">空气</th><th class="n">高反板</th></tr></thead>
+     <tbody>
+      <tr><td>彩墨覆白</td><td>C、M、Y 各 10 / 20 / 30 / 40 / 50 层，白底 360 层</td><td class="n">15</td><td class="n">0</td></tr>
+      <tr><td>蓝白混合</td><td>100 层，C 与 W 各 50%</td><td class="n">1</td><td class="n">0</td></tr>
+      <tr><td>纯白 W</td><td>42 / 45 / 70 层，另有 360 层无衬底</td><td class="n">4</td><td class="n">3</td></tr>
+      <tr><td>纯蓝 C</td><td>50 / 110 / 140 / 170 层</td><td class="n">4</td><td class="n">4</td></tr>
+      <tr><td>纯黑 K</td><td>714 层，名义厚度 10 mm</td><td class="n">1</td><td class="n">0</td></tr>
+      <tr><td>含透明 E</td><td>暂无。透明树脂是打印材料，不是空气衬底。</td><td class="n">0</td><td class="n">0</td></tr>
+     </tbody>
+    </table></div>
+    <div class="callout warn"><strong>每波段的 12 列系数 Jacobian，当前秩最多为 9。</strong>没有 E 样品，其两列导数恒为零。K 只出现在一个样品里，其两列最多提供一个独立约束。其余四种材料最多贡献八个方向。这是由样品结构给出的上界，尚未计算实际奇异值。</div>
+    <h3>诊断与补测</h3>
+    <p>在统一参数尺度下，对仅含测量残差的 Jacobian 做奇异值分解。结合多次采样得到的噪声水平判断有效秩，用小奇异值对应的右奇异向量找出互相补偿的参数。正则项可以稳定解，但不能当作新增测量信息。</p>
+    <p>厚样品主要约束反照率，薄且透光的样品有助于区分吸收、散射与传播尺度。优先补测<strong>透明树脂与薄黑样品</strong>，同一厚度分别测空气和高反板衬底。尝试不同初值，比较拟合误差和参数稳定性，检查局部极小值与多解。</p>
+    <div class="bottom"><span>实验设计 · 尚未运行联合拟合</span><div><a href="../../config/光谱数据/色差仪光谱.html">实测光谱 ↗</a><a href="../../config/光谱数据/色差仪光谱.layers.json">层描述 ↗</a><a href="#top">返回顶部 ↑</a></div></div>
+    <p class="printed">输入数据：config/光谱数据/色差仪光谱.csv · 色差仪光谱.layers.json　/　版本 8816689　/　实验方案，未运行联合拟合</p>
+   </section>
+  </div>
+ </article>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const x = nm => 52 + (nm-400)*484/300;
+const y = n => 144 - (n-1.5)*4300;
+function sellmeier(nm){
+  const u = (nm/1000)**2;
+  return Math.sqrt(1 + .4251*u/(u+.0328) + .8176*u/(u-.0274));
+}
+const points = Array.from({length:31},(_,i)=>{
+  const nm=400+i*10;return [x(nm),y(sellmeier(nm))];
+});
+const curve='M'+points.map(p=>p.join(' ')).join('L');
+$('curve').setAttribute('d',curve);
+$('area').setAttribute('d',curve+'V144H52Z');
+$('ticks').innerHTML=points.map(([cx,cy])=>`<circle cx="${cx}" cy="${cy}" r="2.1"/>`).join('');
+function showBand(){
+  const nm=+$('wave').value,n=sellmeier(nm),r=((n-1)/(n+1))**2;
+  $('nm').value=nm+' nm';$('ior').value=n.toFixed(5);$('fresnel').value=(100*r).toFixed(3)+'%';
+  $('point').setAttribute('cx',x(nm));$('point').setAttribute('cy',y(n));
+  $('hair').setAttribute('d',`M${x(nm)} 15V144`);
+}
+$('wave').addEventListener('input',showBand);
+$('disp').addEventListener('click',e=>{
+  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('disp').getScreenCTM().inverse());
+  $('wave').value=400+Math.round((p.x-52)*30/484)*10;showBand();
+});
+showBand();
+const links = Array.from(document.querySelectorAll('nav a'));
+function markSection(){
+  const atEnd=window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-2;
+  const current=atEnd?links.at(-1):links.filter(a=>$(a.hash.slice(1)).getBoundingClientRect().top<145).at(-1)||links[0];
+  for(const a of links)if(a===current)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');
+}
+window.addEventListener('scroll',markSection,{passive:true});markSection();
+</script>
+</body>
+</html>
