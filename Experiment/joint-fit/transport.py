@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DATA = ROOT / 'config/光谱数据'
 WL = np.arange(400, 701, 10)
-INKS = ('C', 'M', 'Y', 'K', 'W')  # No E-containing measurement: never substitute air for clear.
+INKS = ('C', 'M', 'Y', 'K', 'W')  # Original experiment; E is a solid resin, not air.
 MATERIAL = dict(zip(INKS, ['blue', 'red', 'yellow', 'black', 'white']))
 SHIFT = np.array([0.0004, 0.003])
 
@@ -47,11 +47,23 @@ def start_materials():
     return np.asarray(coeff).transpose(1, 0, 2).copy()
 
 
-def load():
+# Only translate historical IDs when reading archived metrics or fit snapshots.
+# Newly measured rows are always matched by their exact CSV name.
+RENAMED_IDS = {'纯黑50x50x10mm': '新-纯黑50x50x10mm'}
+
+
+def v1_names():
+    return [RENAMED_IDS.get(k,k) for k in read_csv(HERE/'results/metrics.csv','name')]
+
+
+def load(*, expanded=False):
     config = json.loads((DATA/'色差仪光谱.layers.json').read_text(encoding='utf-8-sig'))
     if config['layer_order'] != 'top_to_bottom' or config['layer_thickness_um'] != 14:
         raise ValueError('Expected 14 µm, top-to-bottom')
     specs = config['samples']
+    if not expanded:
+        # Pin v1 to its archived sample IDs, even if the catalog grows.
+        specs = {name: specs[name] for name in v1_names()}
     rows = read_csv(DATA/config['source_csv'], config['id_column'])
     ref = read_csv(DATA/config['reflector_spectrum_csv'], 'wavelength_nm')
     measured = np.array([[float(rows[name][f'{w}nm']) / 100 for w in WL] for name in specs])
@@ -63,12 +75,14 @@ def load():
 
 class Transport:
     """The last two dimensions of coeff are (ink, absorption/scattering)."""
-    def __init__(self, specs, rho, n=None, depth=32768):
+    def __init__(self, specs, rho, n=None, depth=32768, *, inks=INKS, reduced=False):
+        self.inks = tuple(inks)
+        self.reduced = reduced
         self.n = ior(WL) if n is None else np.asarray(n)
         self.depth = depth
         self.names = list(specs)
         self.count = len(specs)
-        self.mix = np.zeros((self.count, 2, len(INKS)))
+        self.mix = np.zeros((self.count, 2, len(self.inks)))
         self.layers = np.zeros((self.count, 2))
         self.refl = np.zeros((len(WL), self.count))
         gain = rho/(1-rho*diffuse_fresnel(self.n))
@@ -82,28 +96,35 @@ class Transport:
             for k, layer in enumerate(item['layers']):
                 self.layers[j,k] = layer['count']
                 for mat, weight in layer['fractions'].items():
-                    self.mix[j,k,INKS.index(mat)] = weight
+                    self.mix[j,k,self.inks.index(mat)] = weight
                 mix = self.mix[j,k]
                 if not np.isclose(mix.sum(), 1) or np.min(mix)<0 or self.layers[j,k]<=0:
                     raise ValueError(f'Invalid recipe {self.names[j]}')
         self.kernel = None
 
     def jobs(self, coeff, g, differences=False, step=.08, g_step=.025):
-        if not np.isfinite(coeff).all() or np.any(coeff<0) or not -1<g<1:
+        if (coeff.shape != (len(WL),len(self.inks),2) or not np.isfinite(coeff).all()
+                or np.any(coeff<0) or not -1<g<1):
             raise ValueError('Check optical parameters')
+        dim = 2*len(self.inks)
+        # The simulator always accepts physical coefficients. Only the paired
+        # perturbations use shifted-log coordinates (optionally reduced scattering).
+        if self.reduced and differences:
+            coeff = coeff.copy()
+            coeff[:,:,1] *= 1-g
         # Sparse finite differences: skip samples that contain none of ink m.
         bands, samples = np.indices((len(WL), self.count)).reshape(2,-1)
         keys = [(bands, samples, -1, 0)]
         active = self.mix.sum(axis=1)>0
         if differences:
-            for i in range(2*len(INKS)+1):
-                mask = active[samples,i//2] if i<2*len(INKS) else np.ones(len(samples),bool)
+            for i in range(dim+1):
+                mask = active[samples,i//2] if i<dim else np.ones(len(samples),bool)
                 keys.extend((bands[mask],samples[mask],i,d) for d in (1,-1))
         packed, streams, indices = [], [], []
         for waves, rows, i, direction in keys:
             q = coeff[waves]
             gg = g
-            if i == 2*len(INKS):
+            if i == dim:
                 gg = np.clip(g+direction*g_step, -.98, .98)
                 displacement = gg-g
             elif i>=0:
@@ -115,6 +136,8 @@ class Transport:
                 displacement = new-old
             else:
                 displacement = 0.
+            if self.reduced and differences:
+                q[:,:,1] /= 1-gg
             mixed = self.mix[rows] @ q
             total = mixed.sum(axis=2)
             albedo = np.divide(mixed[:,:,1], total, where=total>0, out=np.zeros_like(total))
@@ -152,7 +175,7 @@ class Transport:
         self.last_tail = tail[:k].reshape(len(WL),self.count)
         if not differences:
             return base
-        jac = np.zeros((*base.shape,2*len(INKS)+1))
+        jac = np.zeros((*base.shape,2*len(self.inks)+1))
         for (_,_,_,dp),(m,r,i,dm) in zip(indices[1::2],indices[2::2],strict=True):
             length = len(r)
             jac[m,r,i] = (values[k:k+length]-values[k+length:k+2*length])/(dp-dm)

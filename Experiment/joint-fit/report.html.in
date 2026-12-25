@@ -22,17 +22,21 @@ section{scroll-margin-top:16px}.controls{justify-content:space-between;gap:10px 
 @media(max-width:1000px){.stats{grid-template-columns:1fr 1fr}.stats>div{padding:12px 16px}.plot{gap:14px;grid-template-columns:minmax(0,1fr) 246px}.readout{padding:12px}.panel:not(.table-panel){padding:18px}.swatch{display:block}.chip{width:100%;min-height:52px;margin-bottom:8px}.swatch code{margin-left:6px}td,th{padding-inline:13px}}
 @media(max-width:740px){main,nav{width:94%}.links{gap:14px}.links button,.brand span{display:none}.brand{font-size:13px;gap:7px}.intro{margin:18px 0}.tag{margin-left:8px;font-size:12px}.meta{font-size:13px}.controls,.caption{font-size:13px}.filters button{padding:5px 8px}.picker{width:100%}.picker select{min-width:0;max-width:none;flex:1}.plot,.notes{grid-template-columns:1fr}.readout{padding:11px 14px}.readings{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.readings hr{display:none}.readings .pair,.readings b{font-size:12px}.readings .range{grid-column:1/-1}.stats,.cards{gap:7px}.stats>div{padding:10px}.stats strong{font-size:21px}.stats i{margin:0 .12em}.stats .note,.stats small{font-size:11px}.stats .caption{font-size:12px}.panel:not(.table-panel),.table-panel .flex{padding:13px}h2{font-size:18px}.chart-head{display:block}.legend{gap:7px 10px}#graph{height:306px}#graph text{font-size:11px}.swatch{padding:8px;min-width:0}.swatch b{font-size:14px}.swatch code{display:block;margin:3px 0;font-size:12px}.swatch .mono{font-size:11px}.swatch small{font-size:11px}.note{font-size:12px}td,th{font-size:12px;padding:8px 10px}td:first-child,th:first-child{position:sticky;left:0;background:#f7fafb}.links{font-size:12px}}
 @media print{*{print-color-adjust:exact}body{background:white}header,.controls,select,.readout input,footer{display:none}.panel,.stats,.cards,tr{break-inside:avoid}.table-panel{break-inside:auto}main{width:100%}.table-wrap{overflow:visible}td,th{padding:5px;font-size:10px}.strip i{width:19px}.stats{grid-template-columns:1fr 1fr}.plot{grid-template-columns:minmax(0,1fr) 230px}.readings{display:block}.intro{margin:5px 0}}
+.cv{color:#8253be}.cards:has(.cv){grid-template-columns:repeat(4,minmax(0,1fr))}.cards:has(.cv) .swatch{display:block}.cards:has(.cv) .chip{width:100%;min-height:58px;margin-bottom:8px}.cards:has(> :nth-child(2):last-child){grid-template-columns:1fr 1fr}
+[hidden]{display:none!important}.filters b{font-size:12px;color:var(--muted);margin-right:5px}.filters+ .filters{margin-top:8px}.v2 .controls{align-items:flex-start}.v2 .picker select{max-width:48vw}.v2 .strip i{width:29px}.v2 td,.v2 th{padding-inline:11px}.v2 .numbers{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:5.6ch;gap:9px}.v2 .numbers span+span{border-left:1px solid var(--line);width:100%}.v2 td small{display:block;font-size:12px}.v2 .intro p{max-width:88em}.v2 .stats strong{font-size:clamp(21px,2vw,29px)}.v2 .stats .cv{font-weight:650}
+@media(max-width:740px){.cards:has(.cv){grid-template-columns:1fr 1fr}.v2 .picker select{max-width:none}.v2 .readings{display:block}.v2 .stats i{margin:0 .1em}.v2 .stats strong{font-size:clamp(16px,4.8vw,21px)}.v2 td,.v2 th{padding-inline:7px}.v2 td:nth-child(2),.v2 th:nth-child(2){display:none}.v2 .numbers{gap:5px}.v2 .stats>div{padding:9px}.v2 .swatch .mono{overflow-wrap:anywhere}.v2 .filters b{width:100%}}
+@media print{.v2 td,.v2 th{padding:4px;font-size:9px}.v2 .numbers{gap:3px}.v2 .strip i{width:15px}.v2 td small{font-size:9px}}
 </style>
 </head>
 <body id="top">
 <header><nav><div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#15384b"/><g fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M6 22C10 22 10 8 15 8S18 21 26 21" stroke="#72e2cf"/><path d="M6 15C13 15 11 22 19 14S22 10 26 9" stroke="#ffce69"/></g></svg>全彩 UV 打印<span> / 光学标定实验</span></div>
 <div class="links"><a href="#samples">逐样品对照</a><a href="#guide">读图说明</a><button onclick="window.print()">打印 / PDF</button></div></nav></header>
 <main>
-<div class="intro"><div class="flex"><h1>材料光谱联合拟合<span class="tag">训练集回查</span></h1><div id="meta" class="meta"></div></div>
-<p class="caption">拟合前采用当前参数（g = 0.5），前后使用相同的新边界和观测条件。对照只反映参数变化，<b>不是旧场景对比，也不代表泛化能力。</b></p></div>
+<div class="intro"><div class="flex"><h1>材料光谱联合拟合<span class="tag" id="tag">训练集回查</span></h1><div id="meta" class="meta"></div></div>
+<p class="caption" id="intro">拟合前采用原参数（g = 0.5），前后使用相同的新边界和观测条件。对照只反映参数变化，<b>不是旧场景对比，也不代表泛化能力。</b></p></div>
 <noscript>请允许浏览器执行本页内嵌 JavaScript，或查看同目录的 overview.png、metrics.csv 和 spectra.csv。</noscript>
 <section id="explore" aria-label="样品与光谱">
-<div class="controls"><div class="filters" id="groups" role="group" aria-label="按样品结构筛选"></div>
+<div class="controls"><div><div class="filters" id="cohorts" role="group" aria-label="按批次筛选" hidden></div><div class="filters" id="groups" role="group" aria-label="按样品结构筛选"></div></div>
 <div class="picker"><button id="prev" aria-label="上一个样品">←</button><select id="item" aria-label="选择概览或单个样品"></select><button id="next" aria-label="下一个样品">→</button></div></div>
 <div id="stats" class="stats" aria-live="polite"></div>
 <div class="panel">
@@ -40,8 +44,9 @@ section{scroll-margin-top:16px}.controls{justify-content:space-between;gap:10px 
 <div class="plot"><div class="figure">
 <div class="legend" id="legend">
 <label><input type="checkbox" checked value="measured"><i></i>实测</label>
-<label class="before"><input type="checkbox" checked value="before"><i class="dash"></i>拟合前</label>
-<label class="after"><input type="checkbox" checked value="after"><i></i>拟合后</label>
+<label class="before" id="baseLegend"><input type="checkbox" checked value="before"><i class="dash"></i><span id="beforeLabel"></span></label>
+<label class="after"><input type="checkbox" checked value="after"><i></i><span id="afterLabel"></span></label>
+<label class="cv" id="cvLegend" hidden><input type="checkbox" checked value="cv"><i class="dash"></i>逐档留一</label>
 <label style="color:var(--purple)"><input type="checkbox" checked value="band"><i class="fill"></i>多解最小–最大</label>
 <label style="color:var(--blue)"><input type="checkbox" checked value="r0"><i class="dash"></i>R₀</label>
 </div>
@@ -56,15 +61,15 @@ section{scroll-margin-top:16px}.controls{justify-content:space-between;gap:10px 
 <div class="cards" id="cards"></div><div class="instrument caption" id="instrument"></div>
 </section>
 <section class="panel table-panel" id="samples">
-<div class="flex"><div><h2 id="tableTitle">逐样品对照</h2><p class="note">点击行查看光谱。数值顺序为拟合前 → 拟合后，越小越好；↑ 表示误差增加。</p></div>
+<div class="flex"><div><h2 id="tableTitle">逐样品对照</h2><p class="note" id="tableNote">点击行查看光谱。数值顺序为拟合前 → 拟合后，越小越好；↑ 表示误差增加。</p></div>
 <select id="sort" aria-label="样品排序"><option value="group">按结构与层数</option><option value="rmse">拟合后 RMSE 从高到低</option><option value="de">拟合后 ΔE00 从高到低</option><option value="rise">ΔE00 增幅从高到低</option></select></div>
-<div class="table-wrap"><table><thead><tr><th>样品名称</th><th>实测 / 前 / 后</th><th>RMSE · 百分点</th><th>ΔE00 · 2°</th><th>ΔE00 · 10° 对仪器</th><th>平均 MC 标准误<br>百分点</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="table-wrap"><table><thead><tr id="columns"><th>样品名称</th><th>实测 / 前 / 后</th><th>RMSE · 百分点</th><th>ΔE00 · 2°</th><th>ΔE00 · 10° 对仪器</th><th>平均 MC 标准误<br>百分点</th></tr></thead><tbody id="rows"></tbody></table></div>
 </section>
 <section class="panel" id="guide"><h2>怎样读这份报告？</h2>
 <div class="notes">
-<div><h3>01　训练集，不是新样品测试</h3><p>所有样品均用于拟合。拟合后曲线为主解用独立随机种子复算的均值，独立的是模拟随机数，不是样品。改变材料组合、衬底或照明后的表现仍需另测。</p></div>
+<div id="validation"><h3>01　训练集，不是新样品测试</h3><p>所有样品均用于拟合。拟合后曲线为主解用独立随机种子复算的均值，独立的是模拟随机数，不是样品。改变材料组合、衬底或照明后的表现仍需另测。</p></div>
 <div><h3>02　先算误差，再汇总</h3><p>组内 RMSE 对所有样品、全部 31 个波段的残差平方等权平均后开方；ΔE00 是逐样品色差的算术平均。两者都<b>不</b>是先平均光谱再计算误差。反射率相差 0.01 即 1 个百分点。</p></div>
-<div><h3>03　多解范围与模拟噪声</h3><p>紫带按波段取 <b id="runs"></b> 个拟合解（含主解）的最小值和最大值，概览时先对每个解求样品均值。它不是置信区间。MC 标准误只描述拟合后均值的蒙特卡洛噪声，不是测量不确定度。概览下图为逐样品标准误的均值，不是组均值的标准误。</p></div>
+<div><h3>03　多解范围与模拟噪声</h3><p>紫带按波段取 <b id="runs"></b> 个拟合解的最小值和最大值，概览时先对每个解求样品均值。它不是置信区间。MC 标准误只描述拟合后均值的蒙特卡洛噪声，不是测量不确定度。概览下图为逐样品标准误的均值，不是组均值的标准误。</p></div>
 <div><h3>04　界面参考 R₀</h3><p>蓝虚线 R₀ = [(n − 1) / (n + 1)]² 为光滑空气–树脂界面在法向的菲涅尔反射率。正视模拟近似仪器的 D/8 SCI 接收条件。低于 R₀ 的实测值原样保留，不能把该参考线当作仪器读数的硬下限。</p></div>
 <div><h3>05　色卡不用于算色差</h3><p>实测与模拟均用 400–700 nm、10 nm 间隔的光谱，按 D65 / CIE 1931 2° 梯形积分转 XYZ、Lab，直接计算 CIEDE2000。只在显示 HEX 色卡时做 sRGB 裁剪和 8 位量化。概览色卡代表平均光谱，未必对应实际样品。</p></div>
 <div><h3>06　仪器核对与导出表</h3><p>10° 栏按 D65 / CIE 1964 10° 逐波段求和，分别对照原表中同名样品的仪器 Lab，不与 2° 混算。<b>metrics.csv</b> 提供逐样品指标及两套 Lab，<b>spectra.csv</b> 提供逐波段读数。CSV 中反射率、RMSE 和标准误用小数而非百分数。</p></div>
@@ -75,14 +80,28 @@ section{scroll-margin-top:16px}.controls{justify-content:space-between;gap:10px 
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const D = JSON.parse($('data').textContent), methods = ['measured','before','after'];
-const labels = {measured:'实测',before:'拟合前',after:'拟合后',r0:'界面 R₀'};
-const ink = {measured:'#123347',before:'#bf561c',after:'#007e71',r0:'#356ea6'};
+const D = JSON.parse($('data').textContent), v2=D.version===2;
+const labels = {measured:'实测',before:'拟合前',after:v2?'V2 回查':'拟合后',cv:'留一',r0:'界面 R₀'};
+const baseline = c => ({v1:'V1',lossless:'无损对照',initial:'拟合前'})[c.baseline];
+const ink = {measured:'#123347',before:'#bf561c',after:'#007e71',cv:'#8253be',r0:'#356ea6'};
 const fixed = (n,d=2) => n.toFixed(d), pp = (n,d=2) => fixed(n*100,d), pct = n => pp(n,3)+'%';
 const lab = a => a.map(x=>fixed(x)).join(' / ');
 const escapeHTML = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-let group = D.groups[0], current = group, index = 15;
-$('meta').textContent = `${D.rows.length} 个样品 · 400–700 nm · 31 波段 · 全局 g = ${fixed(D.g,5)}`;
+let group = D.groups[0], current = group, index = 15, methods;
+if(v2){
+  document.body.classList.add('v2');
+  document.title='材料光谱联合拟合 · V2 回查与逐厚度留一';
+  $('tag').textContent='V2 回查与逐厚度留一';
+  $('intro').innerHTML=`<b class="before">拟合前</b>：原样品与黑覆白使用 V1 已发布参数的正视模拟（g = ${fixed(D.g_before,6)}）；透明覆白使用<b>无体消光的理想透明对照</b>（σa = σs = 0），<b>不是 V1 预测</b>。全体只汇总 V2，不比较混合基线。<br><b class="after">V2 回查</b>使用全部样品拟合；<b class="cv">留一</b>仅对新增样品逐档剔除该行后重新拟合，再预测该行。`;
+  $('cohorts').hidden=false;
+  $('cohorts').innerHTML='<b>批次</b>';
+  $('groups').innerHTML='<b>原样品结构</b>';
+  $('validation').innerHTML='<h3>01　回查与逐厚度留一</h3><p>V2 是训练集回查。留一曲线每档来自不同的重拟合，组均值不是单个模型的预测。其他厚度仍参与拟合，不是独立批次盲测。原样品未做本轮留一，CSV 留空。baseline 为 v1 或 lossless（仅透明覆白）。</p>';
+  $('sort').options[1].text='V2 RMSE 从高到低'; $('sort').options[2].text='V2 ΔE00 从高到低';
+  $('sort').options[3].value='cv'; $('sort').options[3].text='留一 RMSE 从高到低';
+}
+$('afterLabel').textContent=labels.after;
+$('meta').textContent = `${D.rows.length} 个样品 · ${D.layer_um} µm / 层 · 400–700 nm · 31 波段 · 全局 g = ${fixed(D.g,5)}`;
 $('runs').textContent = D.runs;
 function change([a,b]) {
   if (a===b) return '无变化';
@@ -94,7 +113,10 @@ function change([a,b]) {
 function stats() {
   const c=current;
   function metric(name, pair, formatter) {
-    return `<div><span class="caption">${name}</span><strong><span class="before">${formatter(pair[0])}</span><i>→</i><span class="after">${formatter(pair[1])}</span></strong><span class="note">拟合后${change(pair)}</span></div>`;
+    const first=c.baseline?`<span class="before">${formatter(pair[0])}</span><i>→</i>`:'';
+    const detail=c.cv?`<span class="cv">留一 ${formatter(pair[2])}</span>`:c.baseline?`${labels.after}${change(pair)}`:'全部样品 · 不合并基线';
+    const title=v2?`${c.baseline ? baseline(c)+' → ' : ''}V2 · `:'';
+    return `<div><span class="caption">${title}${name}</span><strong>${first}<span class="after">${formatter(pair[1])}</span></strong><span class="note">${detail}</span></div>`;
   }
   $('stats').innerHTML=metric('光谱 RMSE · 百分点',c.rmse,pp)+metric((c.ids?'平均':'')+'色差 ΔE00 · 2°',c.de,fixed)+
     `<div><span class="caption">平均 MC 标准误</span><strong>${pp(c.se_mean,4)}<small>百分点</small></strong><span class="note">最大 ${pp(c.se_max,4)} 个百分点</span></div>
@@ -111,14 +133,23 @@ function cards() {
 }
 function table() {
   const ids=group.ids.slice(), sort=$('sort').value;
+  if(v2){
+    const first=baseline(group)||'基线', order=`${first} / V2${group.cv||!group.baseline?' / 留一':''}`;
+    $('tableNote').textContent=`点击行查看光谱。色带从实测开始，误差列依次为 ${order}。${!group.baseline?'基线按行区分；— 表示未做留一。':''}`;
+    $('columns').innerHTML=`<th>样品名称</th><th>实测 / ${order}</th>`+['RMSE · pp','ΔE00 · 2°','ΔE00 · 10° 对仪器'].map(t=>`<th>${t}<br><small>${order}</small></th>`).join('')+'<th>平均 MC<br>标准误 · pp</th>';
+  }
   if(sort!=='group') {
-    const score = r => sort==='rise' ? r.de[1]-r.de[0] : r[sort][1];
+    const score = r => sort==='rise' ? r.de[1]-r.de[0] : sort==='cv' ? (r.rmse[2]??-1) : r[sort][1];
     ids.sort((a,b)=>score(D.rows[b])-score(D.rows[a]));
   }
   $('tableTitle').textContent=`逐样品对照 · ${group.name} ${ids.length}`;
   const numbers=([a,b],format=fixed)=>`<span class="numbers"><span class="before">${format(a)}</span><span class="${b>a?'worse':'arrow'}">${b>a?'↑':'→'}</span><b class="after">${format(b)}</b></span>`;
   $('rows').innerHTML=ids.map(i=>{
-    const r=D.rows[i], chips=methods.map(m=>`<i style="background:${r.colors[m].hex}" title="${labels[m]} ${r.colors[m].hex}"></i>`).join('');
+    const r=D.rows[i], keys=Object.keys(r.colors), chips=keys.map(m=>`<i style="background:${r.colors[m].hex}" title="${m==='before'?baseline(r):labels[m]} ${r.colors[m].hex}"></i>`).join('');
+    if(v2){
+      const values=(a,format=fixed)=>`<span class="numbers"><span class="before">${format(a[0])}</span><span class="after">${format(a[1])}</span>${group.cv||!group.baseline?`<span class="cv">${r.cv?format(a[2]):'—'}</span>`:''}</span>`;
+      return `<tr data-id="${i}" class="${r===current?'active':''}"><td><button>${escapeHTML(r.name)}</button><small>${r.group} · ${baseline(r)}</small></td><td><span class="strip">${chips}</span></td><td>${values(r.rmse,pp)}</td><td>${values(r.de)}</td><td>${values(keys.slice(1).map(m=>r.colors[m].instrument_de))}</td><td>${pp(r.se_mean,4)}</td></tr>`;
+    }
     return `<tr data-id="${i}" class="${r===current?'active':''}"><td><button>${escapeHTML(r.name)}</button></td><td><span class="strip">${chips}</span></td><td>${numbers(r.rmse,pp)}</td><td>${numbers(r.de)}</td><td>${numbers([r.colors.before.instrument_de,r.colors.after.instrument_de])}</td><td>${pp(r.se_mean,4)}</td></tr>`;
   }).join('');
 }
@@ -136,10 +167,18 @@ function plot() {
   if(!width) return;
   const c=current, left=55, right=width-19, top=25, bottom=height-121, base=height-29, seH=49;
   const on=new Set([...$('legend').querySelectorAll(':checked')].map(el=>el.value));
-  const values=[0,...c.before,...c.after,...c.measured,...c.low,...c.high,...D.r0];
-  const max=nice(Math.max(...values)*1.025), min=Math.min(0,...values), peak=nice(Math.max(...c.se)*1.02);
+  const series={...Object.fromEntries(methods.map(m=>[m,c[m]])),r0:D.r0};
+  const values=Object.keys(series).filter(m=>!v2||on.has(m)).flatMap(m=>series[m]);
+  if(!v2||on.has('band')) values.push(...c.low,...c.high);
+  if(!values.length) values.push(0,1);
+  let max=nice(Math.max(...values)*1.025), min=Math.min(0,...values);
+  if(v2){
+    const lo=Math.min(...values), hi=Math.max(...values), pad=Math.max((hi-lo)*.06,.0005);
+    min=Math.floor((lo-pad)*1000)/1000;
+    max=Math.ceil((hi+pad)*1000)/1000;
+  }
+  const peak=nice(Math.max(...c.se)*1.02);
   const x=i=>left+(right-left)*i/(D.wl.length-1), y=v=>bottom-(bottom-top)*(v-min)/(max-min), sy=v=>base-seH*v/peak;
-  const series={measured:c.measured,before:c.before,after:c.after,r0:D.r0};
   geom={x,y,sy,on,series,top,base,left,right};
   const points=(a,f=y)=>a.map((v,i)=>`${x(i)},${f(v)}`);
   const path=(a,color,w,dash='',f=y)=>`<polyline fill="none" stroke="${color}" stroke-width="${w}" stroke-dasharray="${dash}" stroke-linejoin="round" points="${points(a,f).join(' ')}"/>`;
@@ -155,9 +194,10 @@ function plot() {
   }
   if(on.has('band')) s+=`<polygon points="${points(c.low).concat(points(c.high).reverse()).join(' ')}" fill="#bfa0f7" fill-opacity=".48" stroke="#9476d1" stroke-width=".9"/>`;
   if(on.has('r0')) s+=path(D.r0,ink.r0,1.6,'3 4');
-  if(on.has('before')) s+=path(c.before,ink.before,2.3,'7 4');
+  if(c.before&&on.has('before')) s+=path(c.before,ink.before,2.3,'7 4');
   if(on.has('measured')) s+=path(c.measured,ink.measured,1.8);
   if(on.has('after')) s+=path(c.after,ink.after,2.8);
+  if(c.cv&&on.has('cv')) s+=path(c.cv,ink.cv,2.4,'5 5');
   if(on.has('measured')) s+=c.measured.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="2.7" stroke="white" stroke-width="1" fill="${ink.measured}"/>`).join('');
   s+=grid(base)+grid(base-seH)+text(left-9,base+3,0)+text(left-9,base-seH+4,+(peak*100).toPrecision(3));
   s+=`<polygon points="${left},${base} ${points(c.se,sy).join(' ')} ${right},${base}" fill="#d6efeb"/>`+path(c.se,ink.after,1.8,'',sy);
@@ -178,28 +218,39 @@ function readBand(k) {
   const diff=c.after[k]-c.measured[k];
   $('readings').innerHTML=methods.map(m=>row(labels[m],pct(c[m][k]),ink[m])).join('')+
     row('界面 R₀',pct(D.r0[k]),ink.r0)+'<hr>'+row('解范围',pct(c.low[k])+' – '+pct(c.high[k]),'var(--purple)','range')+
-    row('后 − 实测',(diff>0?'+':'')+pp(diff,3)+' pp')+row('MC 标准误',pp(c.se[k],4)+' pp')+
+    row((v2?'V2':'后')+' − 实测',(diff>0?'+':'')+pp(diff,3)+' pp')+row('MC 标准误',pp(c.se[k],4)+' pp')+
     (c.measured[k]<D.r0[k]?`<div class="below range">${c.ids?'平均':''}实测低于该波段 R₀</div>`:'');
 }
 function choose(i) {
   current=i<0?group:D.rows[i];
+  methods=Object.keys(current.colors);
+  labels.before=baseline(current)||'';
+  $('beforeLabel').textContent=labels.before;
+  $('baseLegend').hidden=!current.baseline;
+  $('cvLegend').hidden=!current.cv;
   $('item').value=String(i);
   $('title').textContent=current.ids ? `${group.name} · ${group.count} 个样品的平均光谱` : current.name;
   $('scope').textContent=current.ids ? '曲线取均值，RMSE 用所有读数池化计算' : `${current.group}　/　${current.backing==='air'?'空气':'高反板'}衬底`;
-  $('explain').textContent='移动指针、轻触图表或拖动滑块查看波段。pp = 百分点。紫带不是置信区间；MC 标准误不是测量不确定度。'+(current.ids?'下图为各样品标准误的平均值。':'');
+  $('explain').textContent=(v2?'纵轴随可见曲线缩放，可取消勾选 R₀ 或基线放大细节。':'')+'移动指针或拖动滑块查看波段。pp = 百分点。紫带不是置信区间；MC 标准误不是测量不确定度。'+(current.ids?'下图为各样品标准误的平均值。':'');
   stats();cards();table();plot();
 }
 function selectGroup(i) {
   group=D.groups[i];
-  [...$('groups').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+  document.querySelectorAll('.filters button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.id===i));
+  if(v2){
+    $('sort').options[3].disabled=!!group.baseline&&!group.cv;
+    if($('sort').options[3].disabled&&$('sort').value==='cv') $('sort').value='group';
+  }
   $('item').replaceChildren(new Option(group.name+' · 概览',-1),...group.ids.map(k=>new Option(D.rows[k].name,k)));
   choose(-1);
 }
 D.groups.forEach((g,i)=>{
   const b=document.createElement('button');
-  b.innerHTML=`${g.name}<span>${g.count}</span>`;
-  b.title=`${g.name}：RMSE ${pp(g.rmse[0])} → ${pp(g.rmse[1])} 个百分点，平均 ΔE00 ${fixed(g.de[0])} → ${fixed(g.de[1])}`;
-  b.onclick=()=>selectGroup(i);$('groups').append(b);
+  b.dataset.id=i;
+  b.innerHTML=`${g.cv?D.rows[g.ids[0]].cohort+' · ':''}${g.name}<span>${g.count}</span>`;
+  b.title=`${g.name} · ${labels.after}：RMSE ${pp(g.rmse[1])} pp，平均 ΔE00 ${fixed(g.de[1])}`;
+  b.onclick=()=>selectGroup(i);
+  $(v2&&(i<2||g.cv)?'cohorts':'groups').append(b);
 });
 function step(dir) {
   const i=group.ids.indexOf(+$('item').value), n=group.count;
@@ -217,7 +268,7 @@ function pointer(e){
   if(k!==index) readBand(k);
 }
 svg.onpointermove=pointer;svg.onpointerdown=pointer;
-selectGroup(0);
+selectGroup(v2?D.groups.findIndex(g=>g.cv):0);
 new ResizeObserver(plot).observe(svg);
 window.addEventListener('beforeprint',plot);
 </script>

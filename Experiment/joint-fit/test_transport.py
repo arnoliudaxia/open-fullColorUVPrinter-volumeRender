@@ -28,6 +28,46 @@ class Inputs(unittest.TestCase):
         self.assertTrue(np.all(np.diff(ior(WL))<0))
 
 
+class ExpandedInputs(unittest.TestCase):
+    def test_added_samples_and_baseline(self):
+        from update import cohort, v1
+        old, y0, _ = load()
+        samples, y, _ = load(expanded=True)
+        group = cohort(samples)
+        self.assertEqual(list(old), [k for k,t in zip(samples,group) if t=='old'])
+        np.testing.assert_equal(y0,y[group=='old'])
+        for ink,expected in [('K',[10,20,30,40,50]),('E',[20,30,40,50])]:
+            layers = [s['layers'][0]['count'] for s,t in zip(samples.values(),group) if t==ink]
+            self.assertEqual(sorted(layers),expected)
+        p,g=v1()
+        self.assertTrue(np.all(p[:,-1]==0))
+        self.assertAlmostEqual(g,.8755770565)
+
+    def test_reduced_coordinates(self):
+        from update import model, seed_params
+        from fit import physical
+        samples,_,rho=load(expanded=True)
+        key='20层透明在白上'
+        engine=model({key:samples[key]},rho)
+        init=seed_params('main')
+        coeff,g=physical(init,True)
+        packed,streams,jobs=engine.jobs(coeff,g,True,step=.04,g_step=.02)
+        # Check each +/- job against an independent perturbation of the solver coordinates.
+        i=0
+        for wave,rows,col,delta in jobs:
+            if not len(rows):continue
+            perturbed=init.copy()
+            if col==12:
+                perturbed[-1]+=delta
+            elif col>=0:
+                perturbed[col:-1:12]+=delta
+            cfg,seeds,_=engine.jobs(*physical(perturbed,True))
+            np.testing.assert_allclose(packed[i:i+31],cfg,rtol=1e-6,atol=1e-7)
+            np.testing.assert_equal(streams[i:i+31],seeds)
+            i+=31
+        self.assertEqual(len(packed),i)
+
+
 @unittest.skipUnless(os.getenv('RUN_FORWARD_CUDA_TESTS')=='1', 'requires CUDA and CuPy')
 class CUDA(unittest.TestCase):
     def test_clear_and_absorbing_limits(self):

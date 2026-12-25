@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+from functools import cache
 import json
 from pathlib import Path
 import time
@@ -11,15 +12,20 @@ from scipy.optimize import minimize
 
 from transport import INKS, SHIFT, Transport, WL, load, start_materials
 
-D = len(INKS)*2
 L = len(WL)
-LIMIT = np.log1p(2.0 / np.tile(SHIFT,len(INKS)))
-DIFF = np.kron(np.diff(np.eye(L), 2, axis=0), np.eye(D))
-CURVATURE = DIFF.T @ DIFF
 
 
-def physical(x):
-    return SHIFT*np.expm1(x[:-1].reshape(L,len(INKS),2)), x[-1]
+@cache
+def regularizer(dim):
+    diff = np.kron(np.diff(np.eye(L), 2, axis=0), np.eye(dim))
+    return diff, diff.T @ diff
+
+
+def physical(x, reduced=False):
+    coeff = SHIFT*np.expm1(x[:-1].reshape(L,-1,2))
+    if reduced:
+        coeff[:,:,1] /= 1-x[-1]
+    return coeff, x[-1]
 
 
 def start(variant, g):
@@ -35,22 +41,26 @@ def start(variant, g):
     return np.r_[np.log1p(coeff/SHIFT).ravel(),g]
 
 
-def step_model(x, err, jac, penalty, damping, tune_g, max_step):
-    # Sparse dependence on wavelength, plus one global g; only the 311x311
-    # normal matrix is required. The finite bounds also allow exact zeros.
+def step_model(x, err, jac, penalty, damping, tune_g, max_step, reduced=False, fixed_columns=()):
+    # Block diagonal dependence on wavelengths plus one global g.
+    dim = jac.shape[2]-1
+    _, curvature = regularizer(dim)
+    limits = np.log1p(np.array([2., .4 if reduced else 2.])/SHIFT)
     J = np.zeros((L,err.shape[1],x.size))
     for k in range(L):
-        J[k,:,k*D:(k+1)*D] = jac[k,:,:D]
+        J[k,:,k*dim:(k+1)*dim] = jac[k,:,:dim]
     J[:,:,-1] = jac[:,:,-1]
     J = J.reshape(-1,x.size)
     h = J.T @ J
     grad = J.T @ err.ravel()
-    h[:-1,:-1] += penalty * CURVATURE
-    grad[:-1] += penalty * (CURVATURE @ x[:-1])
+    h[:-1,:-1] += penalty * curvature
+    grad[:-1] += penalty * (curvature @ x[:-1])
     h += damping * np.diag(np.r_[np.ones(x.size-1), 16.])
     radius = np.r_[np.full(x.size-1,max_step), min(.10,max_step*.25) if tune_g else 0.]
+    for col in fixed_columns:
+        radius[col:-1:dim] = 0.
     lb = np.maximum(np.r_[np.zeros(x.size-1),-.9]-x, -radius)
-    ub = np.minimum(np.r_[np.tile(LIMIT,L),.9]-x, radius)
+    ub = np.minimum(np.r_[np.tile(limits,L*dim//2),.9]-x, radius)
 
     def quadratic(delta):
         v = h @ delta
@@ -61,8 +71,10 @@ def step_model(x, err, jac, penalty, damping, tune_g, max_step):
     return sol.x
 
 
-def run(engine, target, args):
-    if args.restart:
+def run(engine, target, args, initial=None):
+    if initial is not None:
+        x = initial.copy()
+    elif args.restart:
         with np.load(args.restart) as data:
             np.testing.assert_equal(data['names'],engine.names)
             np.testing.assert_equal(data['wl'],WL)
@@ -76,6 +88,8 @@ def run(engine, target, args):
             x = np.r_[np.log1p(coeff/SHIFT).ravel(), float(data['g'])]
     else:
         x = start(args.start, args.g)
+    diff, _ = regularizer(len(engine.inks)*2)
+    fixed = getattr(args,'fixed_columns', ())
     weight = target.size * args.alpha
     damping = .012**2
     radius = .75
@@ -87,16 +101,16 @@ def run(engine, target, args):
         level = int(it >= args.steps*.45)+int(it >= args.steps*.75)
         paths = args.paths * (1 << level)
         seed = args.seed + it*1571
-        pred, jac = engine.simulate(*physical(x),paths,seed,True,
+        pred, jac = engine.simulate(*physical(x,engine.reduced),paths,seed,True,
                                     step=(.12,.08,.055)[level],g_step=(.04,.03,.02)[level])
         err = pred-target
-        delta = step_model(x,err,jac,weight,damping,not args.fixed_g,radius)
+        delta = step_model(x,err,jac,weight,damping,not args.fixed_g,radius,engine.reduced,fixed)
         def loss(e, v):
-            return np.sum(e**2)+weight*np.sum((DIFF @ v[:-1])**2)
+            return np.sum(e**2)+weight*np.sum((diff @ v[:-1])**2)
         old = loss(err,x)
         for scale in (1.,.5,.25):
             trial = x + scale*delta
-            test = engine.simulate(*physical(trial),paths,seed)
+            test = engine.simulate(*physical(trial,engine.reduced),paths,seed)
             new = loss(test-target, trial)
             if new < old:
                 x = trial
