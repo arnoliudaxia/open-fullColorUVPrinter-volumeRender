@@ -49,11 +49,21 @@ def start_materials():
 
 # Only translate historical IDs when reading archived metrics or fit snapshots.
 # Newly measured rows are always matched by their exact CSV name.
-RENAMED_IDS = {'纯黑50x50x10mm': '新-纯黑50x50x10mm'}
+RENAMED_IDS = {
+    '纯黑50x50x10mm': '新-纯黑50x50x10mm',
+    '50层下面空': '50层白下面空',
+    '50层下朗伯': '50层白下面反',
+}
+
+
+# Different measurements, not aliases: this substitution is ONLY for new fits.
+REFIT_REPLACEMENTS = {'70层白下面空': '50层白下面空', '70层白下面反': '50层白下面反'}
 
 
 def v1_names():
-    return [RENAMED_IDS.get(k,k) for k in read_csv(HERE/'results/metrics.csv','name')]
+    """Current five-ink baseline, in the original experiment's order."""
+    names = read_csv(HERE/'results/metrics.csv', 'name')
+    return [REFIT_REPLACEMENTS.get(k, RENAMED_IDS.get(k, k)) for k in names]
 
 
 def load(*, expanded=False):
@@ -62,7 +72,7 @@ def load(*, expanded=False):
         raise ValueError('Expected 14 µm, top-to-bottom')
     specs = config['samples']
     if not expanded:
-        # Pin v1 to its archived sample IDs, even if the catalog grows.
+        # Only explicitly approved replacements change the baseline cohort.
         specs = {name: specs[name] for name in v1_names()}
     rows = read_csv(DATA/config['source_csv'], config['id_column'])
     ref = read_csv(DATA/config['reflector_spectrum_csv'], 'wavelength_nm')

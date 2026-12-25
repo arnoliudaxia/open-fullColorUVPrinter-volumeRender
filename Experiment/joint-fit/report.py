@@ -10,7 +10,7 @@ import warnings
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from transport import RENAMED_IDS
+from transport import REFIT_REPLACEMENTS, RENAMED_IDS, read_csv
 
 with warnings.catch_warnings():
     warnings.filterwarnings("ignore", message='.*"Matplotlib" related API features are not available.*')
@@ -63,9 +63,18 @@ def load_fit(path):
 def references(names):
     config = json.loads((CONFIG / "色差仪光谱.layers.json").read_text(encoding="utf-8"))
     samples = config["samples"]
+    lab = {}
+    # Old snapshots still contain the retired white pair. Do not relabel their
+    # spectra as 50 layers or compare them against the new instrument readings.
+    retired = (set(names) - samples.keys()) & REFIT_REPLACEMENTS.keys()
+    if retired:
+        archive = read_csv(HERE / "results/metrics.csv", "name")
+        for name in retired:
+            backing = "air" if name == "70层白下面空" else "reflector"
+            samples[name] = {"layers": [{"count": 70, "fractions": {"W": 1}}], "backing": backing}
+            lab[name] = [float(archive[name]["instrument_" + k]) for k in "Lab"]
     if missing := set(names) - samples.keys():
         raise ValueError(f"Unknown layer descriptions: {sorted(missing)}")
-    lab = {}
     with (CONFIG / config["source_csv"]).open(encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
             name = row["name"]

@@ -11,7 +11,11 @@
 - 固定 g、关闭平滑、E 不散射、冻结旧 CMYW 与 g 只调 K/E、另用 540 层白底均为单独重拟合。逐档留一每次从 V1 和指定的 E 初值开始，完全移除一个新增样品后拟合其余 40 个。不是新批次盲测。复算每点 8 × 65536 条路径；留一每点 524288 条。SVD 比较使用同一个 V2 主解及共用噪声阈值，仅改变样品行集合，不直接与 V1 图的数值相减。
 - 本轮工作目录 `outputs/joint-fit-v2/`：`index.html` 是完整报告，`results.zip` 保存结果，`materials/` 是六材联合解，`locked_materials/` 是只改 K/E 的对照解。后者的 `black.csv` 可与 V1 的其他材料和设置搭配。E 覆白残差较大，不建议直接用于纯透明件。没有自动替换正式参数。
 
-使用下文相同的环境，从项目根目录执行 `bash Experiment/joint-fit/run_update.sh outputs/joint-fit-v2-replay 0 1`。需要新的输出目录，单卡时最后两个参数均用 0。V1 复跑只读原 32 个 ID；以下为 V1 原实验和归档报告。
+使用下文相同的环境，从项目根目录执行 `bash Experiment/joint-fit/run_update.sh outputs/joint-fit-v2-replay 0 1`。需要新的输出目录，单卡时最后两个参数均用 0。以下为 V1 原实验和归档报告。
+
+**数据更新**：当前基础组用 `50层白下面空`、`50层白下面反` 两次纯白测量替换原 70 层白的两条记录。测量时间不同，未做校准修正。重新拟合读取新数据；历史报告及已发布材料表仍对应原样品。要复现替换前的数据集，可使用提交 `f6a3af0`。
+
+白墨层数遵循早期 `simulateLayersLight/Principle2/White_jointOpt_color.csv` 的 `layer_count`。这是历史分析采用的层数，并非切片核验结果。后续追加的 42、45、58、64、70 五组空/反读数因单位不明或与历史数据重复，已从 CSV 移除。第二条 360 层白在 `view_only_samples` 中，仅供查看；拟合只读取 `samples`。
 
 ## V1 结果与材料表
 
