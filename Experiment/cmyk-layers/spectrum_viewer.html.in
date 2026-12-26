@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>实测反射光谱 · DS-210</title>
+<style>
+:root{--ink:#15293e;--muted:#586f84;--border:#dce4ed;--sea:#006e72;--red:#cd3826;--tint:#e6f5f3;--paper:#fff}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f1f5f9;font:14px/1.5 system-ui,"Noto Sans CJK SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1680px;margin:auto;padding:22px clamp(15px,2.6vw,44px) 18px}
+header,.row,.flex,.legend,.tabs,.actions,.pill,.item,.note,footer{display:flex;align-items:center;gap:12px}
+header,.row,footer{justify-content:space-between}.flex{flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:27px;letter-spacing:.02em}h2{font-size:16px;font-weight:680}small,.note,footer{font-size:12px;color:var(--muted)}
+.mark{border-radius:13px;background:#13354b;display:grid;place-items:center;width:49px;height:49px}
+.sub{color:var(--muted);font-size:13px;letter-spacing:.01em}.stats{display:flex;gap:clamp(20px,3vw,48px)}.stat{position:relative}
+.stat+.stat:before{content:"";position:absolute;left:clamp(-24px,-1.5vw,-10px);height:74%;top:13%;border-left:1px solid #d1dce6}
+.stat b{display:inline-block;font-size:22px;line-height:1.35;font-weight:650;margin-right:6px}.stat small{display:block}.below{color:var(--red)}.thin{color:var(--muted);font-size:13px}
+button,select{font:inherit;font-size:13px;color:inherit;background:white;border:1px solid #d2dde7;border-radius:7px;padding:6px 11px;cursor:pointer;white-space:nowrap}button:hover,select:hover{border-color:#7c9baa}button:focus-visible,select:focus-visible,input:focus-visible,svg:focus-visible{outline:3px solid #50abae;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:white}
+input{accent-color:var(--sea);margin:0;width:15px;height:15px;cursor:pointer;flex:none}label{cursor:pointer;display:inline-flex;gap:7px;align-items:center;font-size:13px;white-space:nowrap}
+.toolbar{margin:20px 0 14px;flex-wrap:wrap}.tabs,.actions{gap:7px;flex-wrap:wrap}.pill{gap:7px}.dot{border-radius:50%;width:9px;height:9px;background:var(--color);flex:none}.pill[aria-pressed=true] .dot{box-shadow:0 0 0 1px #fff9}.actions label{padding:6px 7px}.link{border:0;background:none;color:var(--sea);font-weight:550;padding:4px 6px}.link:hover{background:var(--tint)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,26vw,418px);align-items:stretch;gap:16px}.card{background:var(--paper);border:1px solid var(--border);border-radius:14px;box-shadow:0 3px 9px #28476405;min-width:0}
+.charts{padding:18px 20px 13px}.legend{gap:16px;font-size:12px;color:var(--muted);flex-wrap:wrap}.legend span{display:inline-flex;align-items:center;gap:6px}.stroke{width:24px;border-top:2.5px solid var(--color,#536a7d);flex:none;display:inline-block}.dashed{border-top-style:dashed}.legend .ref{color:var(--red);font-weight:650}
+.chart{width:100%;display:block;height:clamp(265px,34vh,445px);cursor:crosshair;overflow:visible;touch-action:pan-y}.chart text{font:12px system-ui,"Noto Sans CJK SC",sans-serif;fill:var(--muted)}.chart .refnum{font-size:12px;font-weight:700;fill:white}.series{fill:none;stroke-width:2.1;stroke-linejoin:round;stroke-linecap:round;opacity:.91}.series.dim{opacity:.105}.series.hot{stroke-width:3;opacity:1}
+.section{border-top:1px solid var(--border);margin-top:10px;padding-top:13px}.section .thin{font-size:12px}#zoom{height:clamp(185px,22vh,285px)}
+.note{border-top:1px solid var(--border);padding-top:11px;margin-top:5px;justify-content:space-between;gap:5px;flex-wrap:wrap}.note strong{color:var(--red)}.charts{position:relative}.empty{position:absolute;top:26%;left:50%;transform:translate(-50%,-50%);padding:10px;background:white;border-radius:8px;color:var(--muted);text-align:center}
+.aside{overflow:hidden;display:flex;flex-direction:column;min-height:0}.listtop{padding:14px 16px 12px}.listtop h2{display:flex;align-items:center;gap:8px}.counter{font-weight:600;font-size:12px;border-radius:6px;background:var(--tint);color:var(--sea);padding:2px 7px}
+.listhead{color:var(--muted);font-size:12px;background:#f7f9fc;padding:8px 16px;border-block:1px solid var(--border)}.listhead label{gap:10px;font-size:12px}.listhead span{flex:1}.list{flex:1 1 0;height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#cad6df transparent;scrollbar-gutter:stable}.item{padding:0 9px 0 16px;border-bottom:1px solid #edf1f5;gap:10px}.item:hover,.item.focused{background:#eff7f8}.item.pinned{background:#dbefec;box-shadow:inset 3px 0 0 var(--sea)}.item:not(:has(:checked)) .sample{opacity:.52}.sample{flex:1;display:flex;gap:9px;align-items:center;min-width:0;white-space:normal;border:none;border-radius:0;text-align:left;background:transparent;padding:9px 0;font-size:13px}.sample .stroke{width:21px}.sample strong{font-size:13px;font-weight:590;margin-left:auto;white-space:nowrap}.sample .name{overflow-wrap:anywhere}
+#detail{border-top:1px solid var(--border);padding:15px 16px 16px;background:#fbfcfe;font-size:13px}#detail h2{font-size:15px;overflow-wrap:anywhere}#detail .row{gap:8px}.swatch{display:block;width:44px;height:44px;border-radius:8px;box-shadow:inset 0 0 0 1px #0001;flex:none}.detailtext{flex:1;min-width:0}.detailinfo{margin:9px 0 2px;color:#41586e}.readings{display:flex;gap:16px;margin-top:9px;font-size:12px;color:var(--muted);justify-content:space-between}.readings b{display:block;font-size:15px;color:var(--ink);font-weight:620}
+#tip{position:fixed;pointer-events:none;background:#10283bf5;color:#fff;font-size:13px;padding:11px 14px;border-radius:10px;box-shadow:0 4px 16px #10283b2b;z-index:5}#tip b{font-size:17px}#tip .sub{font-size:12px;color:#d1dee5}#tip .row{margin:4px 0}footer{padding:12px 1px 0;flex-wrap:wrap;gap:7px}.download{display:flex;align-items:center;gap:5px;font-size:12px;padding:5px 8px}.plothead{flex-wrap:wrap;gap:7px}#hint{font-size:12px;color:var(--muted)}
+@media(max-width:1150px){main{padding:15px}.grid{grid-template-columns:minmax(0,1fr) 324px;gap:10px}.charts{padding:15px 12px 12px}.toolbar{margin-top:14px;gap:8px}.pill{padding:5px 9px}.legend{gap:10px}}
+@media(max-width:900px){.grid{display:block}.aside{margin-top:12px}.list{flex:auto;max-height:380px;height:auto}.stats{gap:20px}header{flex-wrap:wrap}.stat b{font-size:19px}.chart{height:290px}#zoom{height:210px}footer{font-size:11px}}
+@media(max-width:620px){main{padding:12px 9px}.mark{width:40px;height:40px}h1{font-size:22px}.sub{font-size:12px}.stats{justify-content:space-between;gap:10px;width:100%;padding:0 2px}.stat+.stat:before{display:none}.stat b{font-size:17px;margin-right:2px}.stat small,.thin{font-size:11px}.tabs{gap:5px}.pill{padding:5px 8px;font-size:12px;gap:5px}.charts{padding:12px 9px}.legend{font-size:11px}.legend .stroke{width:18px}.chart{height:245px}#zoom{height:190px}.section{margin-top:4px;padding-top:9px}.chart text{font-size:11px}.note{font-size:11px}h2{font-size:15px}.actions{gap:4px}.actions label{font-size:12px}.card{border-radius:10px}.detailtext small{font-size:11px}}
+</style>
+</head>
+<body>
+<main>
+ <header>
+  <div class="row"><div class="mark"><svg width="34" height="33" viewBox="0 0 34 33" fill="none" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path stroke="#60ddd3" d="M3 25C10 25 9 7 15 7S20 23 31 22"/><path stroke="#fbc756" d="M3 18C11 18 12 24 19 16S23 8 31 8"/></svg></div><div><h1>实测反射光谱</h1><p class="sub">DS-210　D/8 · SCI　/　400–700 nm　/　10 nm 间隔</p></div></div>
+  <div class="stats" id="stats"></div>
+ </header>
+ <div class="toolbar row">
+  <nav class="tabs" id="groups" aria-label="材料分组"></nav>
+  <div class="actions"><select id="back" aria-label="衬底"><option value="">全部衬底</option><option value="air">空气</option><option value="reflector">高反板</option></select><label><input id="low" type="checkbox">含低于 4% 的读数</label><button class="link" id="reset">重置</button></div>
+ </div>
+ <div class="grid">
+  <section class="card charts">
+   <div class="row plothead"><h2>反射率（%）</h2><div class="legend"><span><i class="stroke"></i>空气衬底</span><span><i class="stroke dashed"></i>高反板衬底</span><span class="ref"><i class="stroke dashed" style="--color:var(--red)"></i>4% 参考线</span></div></div>
+   <svg id="full" class="chart" role="img" aria-label="所有选中样品的反射光谱，纵轴 0 至 100%，含 4% 水平参考线"></svg>
+   <div class="empty" id="empty" hidden>没有显示的曲线，请勾选样品或重置筛选</div>
+   <div class="row section plothead"><h2>低反射率放大　<span class="thin">0–10%</span></h2><span id="hint">悬停查看读数 · 点击曲线锁定样品</span></div>
+   <svg id="zoom" class="chart" role="img" aria-label="反射率 0 至 10% 的局部放大，含 4% 水平参考线"></svg>
+   <div class="note"><span>横轴：波长（nm） · 折线连接原始测点</span><span>浅红区域表示反射率 <strong>低于 4%</strong>，不作校正或截断。</span></div>
+  </section>
+  <aside class="card aside">
+   <div class="row listtop"><h2>样品 <span class="counter" id="number"></span></h2><button class="download" id="download"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 1v9m-4-4 4 4 4-4M2 10v4h12v-4"/></svg>导出所选 CSV</button></div>
+   <div class="row listhead"><label><input id="all" type="checkbox">全选</label><span>点击名称锁定曲线</span><b id="col">最低值</b></div>
+   <div class="list" id="list"></div>
+   <div id="detail"></div>
+  </aside>
+ </div>
+ <footer><span id="source"></span><span>色块：光谱转 sRGB（D65/2°） · Lab：仪器读数（D65/10°）</span></footer>
+</main>
+<div id="tip" hidden></div>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const {samples, wavelengths:wl, source, manifest, pitch} = JSON.parse($('data').textContent);
+const escapeText = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const reference = 4, pct = v => v.toFixed(2)+'%', below = s => s.values.filter(v => v < reference).length;
+const palette = {
+ '黄覆白':['#bf8200','#e9ad13','#965600'], '红覆白':['#c13270','#e55b97','#99204f'],
+ '蓝覆白':['#007fae','#16aad3','#005d95'], '混合':['#008571','#0d9886','#007362'],
+ '透明覆白':['#39757d','#61b6ae','#214b55'], '黑覆白':['#523368','#9c72b4','#362146'],
+ '纯白':['#617c91','#8da6b5','#526579'], '纯蓝':['#4e55c7','#717ae5','#35248b'], '纯黑':['#1e2530','#1e2530','#1e2530']
+};
+function shade(a,b,t){
+ const rgb = c => c.slice(1).match(/../g).map(v => parseInt(v,16));
+ return 'rgb('+rgb(a).map((v,i) => Math.round(v*(1-t)+rgb(b)[i]*t)).join(',')+')';
+}
+const groups = [...new Set(samples.map(s => s.family))];
+const colors = key => palette[key] || ['#377a76','#469e98','#225a56'];
+for(const group of groups){
+ const rows=samples.filter(s=>s.family===group), counts=[...new Set(rows.map(s=>s.count))].sort((a,b)=>a-b);
+ const [base,a,b]=colors(group);
+ for(const s of rows){
+  s.color=counts.length===1 ? base : shade(a,b,counts.indexOf(s.count)/(counts.length-1));
+  s.min=Math.min(...s.values);s.minNm=wl[s.values.indexOf(s.min)];s.nLow=below(s);
+  s.back=s.backing==='air'?'空气':'高反板';
+ }
+}
+samples.sort((a,b)=>groups.indexOf(a.family)-groups.indexOf(b.family)||a.count-b.count||a.backing.localeCompare(b.backing));
+samples.forEach((s,i)=>s.id=i);
+$('source').textContent=`${source}  ·  ${manifest}  /  ${pitch} µm 每层  ·  新增黑、透明覆白暂按 360 层白底`;
+let group='', pool=[], shown=[], pin=null, hover=null, plots=[], hidden=new Set();
+const rowNodes = new Map();
+for(const key of ['', ...groups]){
+ const b=document.createElement('button');b.className='pill';b.dataset.key=key;
+ b.innerHTML=(key?`<i class="dot" style="--color:${colors(key)[0]}"></i>`:'')+escapeText(key||'全部');
+ b.onclick=()=>{group=key;filter()};$('groups').append(b);
+}
+function filter(){
+ for(const b of $('groups').children)b.setAttribute('aria-pressed',b.dataset.key===group);
+ pool=samples.filter(s=>(!group||group===s.family)&&(!$('back').value||s.backing===$('back').value)&&(!$('low').checked||s.nLow));
+ pin=null;hidden.clear();rowNodes.clear();$('list').replaceChildren();
+ for(const s of pool){
+  const div=document.createElement('div');div.className='item';
+  div.innerHTML=`<input type="checkbox" checked><button class="sample"><i class="stroke ${s.backing==='air'?'':'dashed'}" style="--color:${s.color}"></i><span class="name">${escapeText(s.name)}</span><strong></strong></button>`;
+  const check=div.firstChild;check.setAttribute('aria-label','显示 '+s.name);
+  check.onchange=()=>{check.checked?hidden.delete(s):hidden.add(s);refresh()};
+  div.lastChild.onclick=()=>{if(hidden.delete(s))refresh();lock(s)};
+  div.onpointerenter=e=>{if(e.pointerType==='mouse'&&!hidden.has(s))highlight(s)};
+  div.onpointerleave=()=>highlight(null);
+  rowNodes.set(s,div);$('list').append(div);
+ }
+ $('list').scrollTop=0;refresh();
+}
+$('back').onchange=$('low').onchange=filter;
+$('reset').onclick=()=>{group='';$('back').value='';$('low').checked=false;filter()};
+$('all').onchange=()=>{hidden=new Set($('all').checked?[]:pool);refresh()};
+function refresh(){
+ shown=pool.filter(s=>!hidden.has(s));if(!shown.includes(pin))pin=null;
+ const n=shown.length,nLow=shown.filter(s=>s.nLow).length,total=shown.reduce((v,s)=>v+s.nLow,0);
+ const stat=(label,v,sub)=>`<div class="stat"><small>${label}</small><b>${v}</b><span class="thin">${sub}</span></div>`;
+ $('stats').innerHTML=stat('显示样品',n,`/ ${samples.length}`)+stat('最低值 < 4%',nLow,'个样品')+stat('低于 4% 的读数',total,`/ ${n*wl.length}`);
+ $('all').checked=!!n&&n===pool.length;$('all').indeterminate=!!n&&n<pool.length;$('all').disabled=!pool.length;
+ $('number').textContent=`${n} / ${pool.length}`;$('empty').hidden=!!n;$('download').disabled=!n;
+ for(const [s,node] of rowNodes)node.firstChild.checked=!hidden.has(s);
+ redraw();
+}
+function detail(s){
+ if(!s){$('detail').textContent='请选择样品';return}
+ const mean=s.values.reduce((a,b)=>a+b,0)/wl.length;
+ $('detail').innerHTML=`<div class="row"><span class="swatch" style="background:${s.hex}"></span><div class="detailtext"><h2>${escapeText(s.name)}</h2><small>${s.hex}　·　${s.back}衬底</small></div><button class="link" id="solo">${shown.length===1?'显示本组':'只看此条'}</button></div>
+ <p class="detailinfo">${escapeText(s.recipe)}</p><small>仪器 Lab　${s.lab.map(v=>v.toFixed(2)).join('　')}</small>
+ <div class="readings"><span>最低 · ${s.minNm} nm<b>${pct(s.min)}</b></span><span>平均反射率<b>${pct(mean)}</b></span><span>低于 4%<b>${s.nLow} / ${wl.length}</b></span></div>`;
+ $('solo').disabled=pool.length===1;
+ $('solo').onclick=()=>{hidden=new Set(shown.length===1?[]:pool.filter(other=>other!==s));pin=null;refresh()};
+}
+function column(index){
+ $('col').textContent=index==null?'最低值':wl[index]+' nm';
+ for(const [s,node] of rowNodes){const v=index==null?s.min:s.values[index];const cell=node.querySelector('strong');cell.textContent=pct(v);cell.classList.toggle('below',v<reference)}
+}
+function highlight(s){
+ hover=s;const focus=hover||pin;
+ for(const [sample,node] of rowNodes){node.classList.toggle('focused',sample===focus);node.classList.toggle('pinned',sample===pin)}
+ for(const p of plots){
+  for(const [sample,line] of p.lines){line.classList.toggle('dim',!!focus&&sample!==focus);line.classList.toggle('hot',sample===focus)}
+  if(focus){const line=p.lines.get(focus);line.parentNode.append(line)}
+  p.showPoints(focus || (shown.length===1 ? shown[0] : null));
+ }
+ detail(focus||shown.reduce((a,b)=>!a||a.min>b.min?b:a,null));
+ $('hint').textContent=pin?`已锁定 ${pin.name} · 再次点击或 Esc 取消`:'悬停查看读数 · 点击曲线锁定样品';
+}
+function lock(s){pin=s===pin?null:s;clearCursor()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')lock(null)});
+function plot(svg,max){
+ const w=svg.clientWidth,h=svg.clientHeight,small=w<520;
+ const left=small?30:42,right=w-(small?34:47),top=17,bottom=h-34;
+ const x=i=>left+i*(right-left)/(wl.length-1),y=v=>bottom-v*(bottom-top)/max;
+ const clip='clip-'+svg.id,grad='spectrum-'+svg.id;
+ const text=(px,py,t,anchor='middle',cls='')=>`<text x="${px}" y="${py}" class="${cls}" text-anchor="${anchor}" dominant-baseline="middle">${t}</text>`;
+ const line=(x1,y1,x2,y2,c='#dce4ec',attr='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" ${attr}/>`;
+ let body=`<defs><clipPath id="${clip}"><rect x="${left-1}" y="${top}" width="${right-left+2}" height="${bottom-top+1}"/></clipPath>
+ <linearGradient id="${grad}">${['#7756cc','#3966bd','#189abd','#21a37e','#b7ba43','#ebaf27','#e47520','#d04639','#8e2743'].map((color,i)=>`<stop offset="${i/8}" stop-color="${color}"/>`).join('')}</linearGradient></defs>
+ <rect x="${left}" y="${y(reference)}" width="${right-left}" height="${bottom-y(reference)}" fill="#fff2ee"/>`;
+ for(let k=0;k<=5;k++){
+  const v=k*max/5;
+  body+=line(left,y(v),right,y(v))+text(left-9,y(v),v,'end');
+ }
+ for(let i=0;i<wl.length;i+=small?10:5){
+  body+=line(x(i),top,x(i),bottom,'#e4eaf1')+text(x(i),bottom+21,wl[i]);
+ }
+ body+=`<rect x="${left}" y="${bottom+3}" width="${right-left}" height="2.5" opacity=".75" fill="url(#${grad})"/>`;
+ body+=`<g class="curves" clip-path="url(#${clip})">`;
+ for(const s of shown){
+  const points=s.values.map((v,i)=>`${x(i).toFixed(2)},${y(v).toFixed(2)}`).join(' ');
+  body+=`<polyline class="series" data-id="${s.id}" points="${points}" stroke="${s.color}" ${s.backing==='air'?'':'stroke-dasharray="7 4"'}/>`;
+ }
+ body+=`</g><g class="points" pointer-events="none"></g>`;
+ if(max===10&&shown.length&&shown.every(s=>s.min>max))body+=text((left+right)/2,y(7),'所选样品的反射率均高于 10%');
+ const ry=y(reference);
+ body+=line(left,ry,right,ry,'white','stroke-width="3.6" stroke-dasharray="8 5" opacity=".85"');
+ body+=line(left,ry,right,ry,'#d33b26','class="reference" stroke-width="2.1" stroke-dasharray="8 5"');
+ body+=`<rect x="${right+3}" y="${ry-9}" width="30" height="18" rx="4" fill="#cd3826"/>`+text(right+18,ry,'4%','middle','refnum');
+ body+='<g class="cursor" pointer-events="none"></g>';svg.innerHTML=body;
+ const lines=new Map([...svg.querySelectorAll('.series')].map(el=>[samples[+el.dataset.id],el]));
+ const cursor=svg.querySelector('.cursor'),points=svg.querySelector('.points');
+ function showPoints(s){
+  points.innerHTML=s ? s.values.map((v,i)=>v>max?'':`<circle cx="${x(i)}" cy="${y(v)}" r="2.8" fill="${s.color}" stroke="white" stroke-width=".9"/>`).join('') : '';
+ }
+ function mark(i,s){
+  const v=s.values[i];
+  cursor.innerHTML=line(x(i),top,x(i),bottom,'#476178','stroke-dasharray="3 3"')+(v>max?'':`<circle cx="${x(i)}" cy="${y(v)}" r="4.7" fill="${s.color}" stroke="white" stroke-width="1.8"/>`);
+ }
+ function inspect(e){
+  const box=svg.getBoundingClientRect(),mx=e.clientX-box.left,my=e.clientY-box.top;
+  if(mx<left-5||mx>right+5||my<top-5||my>bottom+5||!shown.length){clearCursor();return null}
+  const i=Math.max(0,Math.min(wl.length-1,Math.round((mx-left)*(wl.length-1)/(right-left))));
+  const visible=shown.filter(s=>s.values[i]<=max);
+  const dist=s=>Math.abs(y(s.values[i])-my);
+  const near=visible.reduce((a,b)=>!a||dist(b)<dist(a)?b:a,null);
+  const s=pin||near;if(!s||(!pin&&dist(s)>26)){clearCursor();return null}
+  if(hover!==s)highlight(s);column(i);for(const p of plots)p.mark(i,s);
+  const v=s.values[i],delta=v-reference,tip=$('tip');
+  tip.innerHTML=`<div>${escapeText(s.name)}　·　${s.back}</div><div class="row"><span>${wl[i]} nm</span><b>${pct(v)}</b></div><div class="sub">相对 4%　${delta>0?'+':''}${delta.toFixed(2)} 个百分点</div>`;
+  tip.hidden=false;tip.style.left=Math.max(5,e.clientX+tip.offsetWidth+25<innerWidth?e.clientX+15:e.clientX-tip.offsetWidth-15)+'px';
+  tip.style.top=Math.max(5,Math.min(innerHeight-tip.offsetHeight-8,e.clientY-65))+'px';return s;
+ }
+ svg.onpointermove=inspect;svg.onpointerleave=clearCursor;
+ svg.onclick=e=>{const s=inspect(e);if(s){lock(s);if(e.pointerType==='touch')inspect(e)}};
+ return {lines,mark,cursor,showPoints};
+}
+function clearCursor(){
+ $('tip').hidden=true;column(null);for(const p of plots)p.cursor.replaceChildren();highlight(null);
+}
+function redraw(){plots=[plot($('full'),100),plot($('zoom'),10)];clearCursor()}
+$('download').onclick=()=>{
+ const rows=[['name','backing',...wl.map(v=>v+'nm')],...shown.map(s=>[s.name,s.backing,...s.values.map(v=>v.toFixed(2))])];
+ const csv=rows.map(row=>row.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')).join('\r\n');
+ const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8;'}));
+ const a=document.createElement('a');a.href=url;a.download='实测光谱_所选样品_反射率百分数.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+filter();const resize=new ResizeObserver(redraw);resize.observe($('full'));resize.observe($('zoom'));
+</script>
+</body>
+</html>
