@@ -1,0 +1,15 @@
+{
+  "source": "outputs/v11_compare_no_boundary/materials",
+  "g": 0.4,
+  "material_reference_layer_um": 14,
+  "boundary_bsdf": "null",
+  "sha256": {
+    "air.csv": "05ca0fa1b6c0930c2a98f0612588b7854c01874c548b24945b1491ff989657f1",
+    "white.csv": "f15a70cbac2c1002977f82303b6c90acbf4e1a0a757f780f51e46d8df4c3790d",
+    "blue.csv": "8a1844d695fb809376d5610bfb5e61f420c752d7c9865510ebd1e2105fe7a8df",
+    "red.csv": "8ef364a78484985e5fcf49b4ee0c0611f603979207e949dc1cf559a9277aaf66",
+    "black.csv": "56529f9c44bb41da551bbb945a5f853c58a6d8c4b6d5a34f5830300d50e32e2b",
+    "yellow.csv": "eaef2aa22306ff4cc1176c9a9e3738e1b9044a69dd6fc87721910fde1587e09c",
+    "transparent.csv": "5dcf06df02bcb0dadb7957975edd04e8545f043a83d282b19d55392eb37fe3ab"
+  }
+}

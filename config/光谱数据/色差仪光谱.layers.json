@@ -20,7 +20,12 @@
   },
   "reflector_spectrum_csv": "漫反射硫酸钡朗播体校准板反射率.csv",
   "view_only_samples": {
-    "360层白-2": {"layers": [{"count": 360, "fractions": {"W": 1}}], "backing": "air"}
+    "360层白-2": {"layers": [{"count": 360, "fractions": {"W": 1}}], "backing": "air"},
+    "新-50mm×50mm_10层蓝色加白色800层": {"layers": [{"count": 10, "fractions": {"C": 1}}, {"count": 800, "fractions": {"W": 1}}], "backing": "air"},
+    "新-50mm×50mm_20层蓝色加白色800层": {"layers": [{"count": 20, "fractions": {"C": 1}}, {"count": 800, "fractions": {"W": 1}}], "backing": "air"},
+    "新-50mm×50mm_30层蓝色加白色800层": {"layers": [{"count": 30, "fractions": {"C": 1}}, {"count": 800, "fractions": {"W": 1}}], "backing": "air"},
+    "新-50mm×50mm_40层蓝色加白色800层": {"layers": [{"count": 40, "fractions": {"C": 1}}, {"count": 800, "fractions": {"W": 1}}], "backing": "air"},
+    "新-50mm×50mm_50层蓝色加白色800层": {"layers": [{"count": 50, "fractions": {"C": 1}}, {"count": 800, "fractions": {"W": 1}}], "backing": "air"}
   },
   "samples": {
     "50层黄+足够厚白": {"layers": [{"count": 50, "fractions": {"Y": 1}}, {"count": 360, "fractions": {"W": 1}}], "backing": "air"},
